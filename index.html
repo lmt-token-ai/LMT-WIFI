@@ -534,14 +534,35 @@ function setMessage(message){
 // =================================================
 // RESET PASSWORD SUPABASE
 // =================================================
-function showRecovery(){
+function hasRecoveryIntent(){
+ const hashParams=new URLSearchParams(window.location.hash.replace(/^#/,""));
+ const queryParams=new URLSearchParams(window.location.search);
+ return queryParams.get("recovery")==="1" ||
+        queryParams.get("type")==="recovery" ||
+        hashParams.get("type")==="recovery";
+}
+
+function cleanRecoveryUrl(){
+ try{
+  const url=new URL(window.location.href);
+  url.searchParams.delete("recovery");
+  url.searchParams.delete("code");
+  url.searchParams.delete("type");
+  url.hash="";
+  window.history.replaceState({},document.title,url.pathname+url.search);
+ }catch(e){console.warn("Could not clean recovery URL:",e);}
+}
+
+function showRecovery(message){
  $("loginForm").classList.add("hidden");
  $("forgotPasswordButton").classList.add("hidden");
- document.querySelector('button[onclick="showRegister()"]').classList.add("hidden");
+ const registerButton=document.querySelector('button[onclick="showRegister()"]');
+ if(registerButton)registerButton.classList.add("hidden");
  $("registerBox").classList.add("hidden");
  $("recoveryBox").classList.remove("hidden");
  $("loginMessage").textContent="";
- $("recoveryMessage").textContent="Tautan pemulihan diterima. Silakan buat password baru.";
+ $("recoveryMessage").textContent=message ||
+  "Tautan pemulihan diterima. Silakan buat password baru.";
 }
 
 async function sendPasswordReset(){
@@ -550,7 +571,10 @@ async function sendPasswordReset(){
  if(!email){setMessage("Masukkan email terlebih dahulu, lalu klik Lupa Password.");$("loginEmail").focus();return}
  setMessage("Mengirim tautan reset password...");
  try{
-  const redirectTo=window.location.origin+window.location.pathname;
+  // Penanda ini membuat aplikasi mengenali halaman tujuan reset.
+  const redirectUrl=new URL(window.location.origin+window.location.pathname);
+  redirectUrl.searchParams.set("recovery","1");
+  const redirectTo=redirectUrl.toString();
   const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});
   if(error)throw error;
   setMessage("Jika email terdaftar, tautan reset password telah dikirim. Periksa kotak masuk dan folder spam.");
@@ -570,6 +594,9 @@ async function saveNewPassword(){
  button.disabled=true;
  button.textContent="MENYIMPAN...";
  try{
+  const {data:{session},error:sessionError}=await db.auth.getSession();
+  if(sessionError)throw sessionError;
+  if(!session)throw new Error("Sesi reset password tidak ditemukan atau tautan sudah kedaluwarsa. Minta tautan reset baru.");
   const {error}=await db.auth.updateUser({password});
   if(error)throw error;
   $("newPassword").value="";
@@ -580,9 +607,7 @@ async function saveNewPassword(){
   $("forgotPasswordButton").classList.remove("hidden");
   document.querySelector('button[onclick="showRegister()"]').classList.remove("hidden");
   $("loginMessage").textContent="Password berhasil diperbarui. Silakan login dengan password baru.";
-  if(window.history && window.history.replaceState){
-   window.history.replaceState({},document.title,window.location.pathname+window.location.search);
-  }
+  cleanRecoveryUrl();
  }catch(error){
   console.error("Password update failed:",error);
   $("recoveryMessage").textContent=error.message||"Password gagal diperbarui. Minta tautan reset baru.";
@@ -709,35 +734,43 @@ async function init(){
  });
 
  try{
-  const {data:{session},error}=await db.auth.getSession();
+  let {data:{session},error}=await db.auth.getSession();
   if(error)throw error;
-  const recoveryLink=new URLSearchParams(window.location.hash.replace(/^#/,""));
-  if(recoveryLink.get("type")==="recovery"){
+
+  const queryParams=new URLSearchParams(window.location.search);
+  const recoveryIntent=hasRecoveryIntent();
+  const authCode=queryParams.get("code");
+
+  // Fallback untuk tautan PKCE (?code=...) jika sesi belum terbentuk otomatis.
+  if(recoveryIntent && !session && authCode){
+   const exchange=await db.auth.exchangeCodeForSession(authCode);
+   if(exchange.error)throw exchange.error;
+   session=exchange.data?.session||null;
+  }
+
+  if(recoveryIntent){
    $("loginScreen").classList.remove("hidden");
-   showRecovery();
-  }else if(session) await loadSession(session.user);
-  else $("loginScreen").classList.remove("hidden");
+   $("app").classList.add("hidden");
+   if(session){
+    showRecovery("Tautan pemulihan berhasil diverifikasi. Silakan buat password baru.");
+   }else{
+    showRecovery("Form password ditampilkan, tetapi sesi pemulihan belum terverifikasi. Jika tombol simpan gagal, tautan mungkin kedaluwarsa atau Redirect URL Supabase belum sesuai. Minta tautan reset baru.");
+   }
+  }else if(session){
+   await loadSession(session.user);
+  }else{
+   $("loginScreen").classList.remove("hidden");
+  }
  }catch(error){
-  console.error(error);
+  console.error("Authentication initialization failed:",error);
   $("loginScreen").classList.remove("hidden");
-  setMessage("Gagal menghubungi Supabase: "+(error.message||"Periksa koneksi."));
+  if(hasRecoveryIntent()){
+   showRecovery("Tautan reset tidak dapat diverifikasi: "+(error.message||"tautan tidak valid atau kedaluwarsa")+". Silakan minta tautan reset baru.");
+  }else{
+   setMessage("Gagal menghubungi Supabase: "+(error.message||"Periksa koneksi."));
+  }
  }
 }
-
-$("loginForm").addEventListener("submit",async e=>{
- e.preventDefault();
- if(!db){setMessage("Database belum siap. Muat ulang halaman beberapa saat lagi.");return}
- setMessage("Sedang memeriksa akun...");
- const email=$("loginEmail").value.trim();
- const password=$("loginPassword").value;
- try{
-  const {data,error}=await db.auth.signInWithPassword({email,password});
-  if(error)throw error;
-  await loadSession(data.user);
- }catch(error){
-  setMessage(error.message||"Login gagal. Silakan coba kembali.");
- }
-});
 
 async function loadSession(user){
  currentUser=user;
