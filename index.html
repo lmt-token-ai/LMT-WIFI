@@ -130,6 +130,68 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
  .card .number{font-size:20px}
  .grid2,.form-grid{grid-template-columns:1fr}
 }
+
+/* ===== LMT-WIFI 3D FUTURISTIC THEME ===== */
+:root{
+ --navy:#061a3a;--blue:#087cf0;--light:#dbeafe;--bg:#071a36;--white:#102b55;
+ --text:#eef6ff;--muted:#a9c3e8;--border:rgba(90,170,255,.28);
+ --green:#08b86e;--red:#ff526b;--orange:#ffad35;
+}
+html{scroll-behavior:smooth}
+body{background:radial-gradient(ellipse at 75% 0%,#123d78 0%,#081d40 42%,#04132c 100%);color:var(--text)}
+#loginScreen{background:radial-gradient(circle at 50% 15%,#176bc0 0%,#082b5b 42%,#04132c 100%)}
+.login-box{background:linear-gradient(145deg,#173d70,#09244b);color:#f2f8ff;border:1px solid #329cff;box-shadow:0 22px 55px #0009, inset 0 1px 0 #ffffff26;border-radius:22px}
+.login-box p,.login-box .logo small{color:#b9d7ff}
+.login-box input{background:#071d3d;color:white;border-color:#326ba8}
+.login-box hr{border-color:#2b5689}
+.logo{color:#fff;text-shadow:0 0 18px #18a9ff}
+#app{background:transparent}
+.sidebar{background:linear-gradient(180deg,#061a3b 0%,#0a2b59 55%,#061a3a 100%);border-right:1px solid #2387ed;box-shadow:8px 0 28px #0005;padding:18px 13px;position:relative;z-index:6}
+.brand{font-size:25px;letter-spacing:.6px;color:#fff;text-shadow:0 0 16px #1caaff;padding:13px 12px 18px}
+.brand:before{content:'◉';display:block;font-size:38px;color:#31caff;text-shadow:0 0 18px #00aaff;margin:0 0 6px 0}
+.brand small{color:#a9d8ff;letter-spacing:1.3px}
+.menu-title{color:#61b9ff;letter-spacing:1.5px;font-weight:bold}
+.nav{color:#d9ebff;border:1px solid transparent;border-radius:10px;transition:all .18s ease;box-shadow:inset 0 1px 0 #ffffff08}
+.nav:hover,.nav.active{background:linear-gradient(110deg,#087df0,#164eb5);border-color:#4ac5ff;color:#fff;box-shadow:0 5px 18px #008cff55,inset 0 1px 0 #ffffff55;transform:translateY(-1px)}
+.main{min-height:100vh}
+.topbar{background:linear-gradient(100deg,#0b2b59ee,#0b3971ee);border-bottom:1px solid #268ee8;box-shadow:0 8px 25px #0004;color:white;backdrop-filter:blur(12px)}
+.topbar h2{color:white;text-shadow:0 1px 12px #52baff66}
+.user-info{color:#b9d7ff}
+.content{padding:24px;max-width:1600px}
+.page h2{color:#f2f8ff;text-shadow:0 2px 14px #2b9eff45}
+.muted{color:#a9c3e8}
+.card,.panel{background:linear-gradient(145deg,rgba(19,57,105,.97),rgba(8,31,67,.98));border:1px solid #287bc4;border-radius:17px;color:#eff7ff;box-shadow:0 10px 22px #0005, inset 0 1px 0 #ffffff1c;position:relative;overflow:hidden}
+.card:before,.panel:before{content:'';position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,#53d5ff,#438aff,transparent);opacity:.9;pointer-events:none}
+.card{background:linear-gradient(135deg,#087fe9,#123c91);box-shadow:0 9px 0 #05295d,0 15px 25px #0006,inset 0 1px 0 #ffffff66;border-color:#45baff;transition:transform .2s,box-shadow .2s}
+.card:nth-child(2){background:linear-gradient(135deg,#08b879,#08734f);border-color:#3de9a6;box-shadow:0 9px 0 #064d40,0 15px 25px #0006,inset 0 1px 0 #ffffff66}
+.card:nth-child(3){background:linear-gradient(135deg,#ffb52e,#b85b13);border-color:#ffd16b;box-shadow:0 9px 0 #71360c,0 15px 25px #0006,inset 0 1px 0 #ffffff66}
+.card:nth-child(4){background:linear-gradient(135deg,#8152ed,#38218f);border-color:#b8a0ff;box-shadow:0 9px 0 #24135e,0 15px 25px #0006,inset 0 1px 0 #ffffff66}
+.card:hover{transform:translateY(-4px);box-shadow:0 12px 0 #05295d,0 22px 30px #0007,inset 0 1px 0 #ffffff66}
+.card .label{color:#e2f2ff}.card .number{color:#fff;text-shadow:0 2px 12px #001c4d88}
+.panel h3{color:#f4f9ff}
+input,select,textarea{background:#071d3d;color:#f1f7ff;border:1px solid #326ba8;border-radius:9px}
+input::placeholder,textarea::placeholder{color:#89a9d0}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#40c7ff;box-shadow:0 0 0 3px #16a5ff25}
+label{color:#d7eaff}
+.btn{background:linear-gradient(135deg,#129aff,#0756c6);border:1px solid #60caff;border-radius:9px;box-shadow:0 4px 0 #063b83,0 7px 15px #0004;color:white}
+.btn.green{background:linear-gradient(135deg,#10cb82,#07804f);box-shadow:0 4px 0 #045535,0 7px 15px #0004}
+.btn.red{background:linear-gradient(135deg,#ff6a7d,#b91c3c)}
+.btn.gray{background:linear-gradient(135deg,#55769d,#263f62);box-shadow:0 4px 0 #172d49,0 7px 15px #0004}
+.btn:active,.small-btn:active{transform:translateY(2px);box-shadow:none}
+.small-btn{background:#123e70;color:#dff3ff;border:1px solid #398ed0;border-radius:7px}
+th{background:#0c3769;color:#cce7ff}
+th,td{border-bottom:1px solid #28517e}
+.status{background:#123f70;color:#d5f2ff;border:1px solid #398ed0}
+.status.green{background:#075b48;color:#a6ffda}.status.red{background:#67243b;color:#ffd4dd}.status.orange{background:#694014;color:#ffe2a8}
+.notice{background:#0b3768;border-color:#2d8bd5;color:#d6ecff}
+.router{background:#0b2c56;border-color:#2b70ae;border-radius:12px;box-shadow:inset 0 1px 0 #ffffff12}
+#map{border:1px solid #3c9fe5;box-shadow:0 8px 20px #0005}
+#toast{background:linear-gradient(110deg,#087de8,#092d62);border:1px solid #55caff;box-shadow:0 8px 25px #0007}
+footer{color:#9fc5ed}
+.empty{color:#a9c3e8}
+@media(max-width:900px){.sidebar{box-shadow:none}.content{padding:17px}}
+@media(max-width:650px){.sidebar{border-right:0;border-bottom:1px solid #2387ed}.brand:before{display:none}.nav{border:1px solid #25588b;margin:2px}.content{padding:12px}.card{margin-bottom:6px}}
+
 </style>
 </head>
 <body>
@@ -910,39 +972,72 @@ async function getRows(table,query){
 }
 
 async function loadAll(){
+ const sources=[
+  ["networks","Jaringan"],
+  ["routers","Router"],
+  ["packages","Paket internet"],
+  ["customers","Pelanggan"],
+  ["invoices","Tagihan"],
+  ["payments","Pembayaran"],
+  ["tickets","Gangguan"],
+  ["field_jobs","Pekerjaan teknisi"]
+ ];
+ const failed=[];
+ $("connectionStatus").textContent="Menghubungkan dan memuat data...";
+
+ // Muat setiap tabel secara terpisah agar satu kegagalan tidak menghentikan modul lain.
+ const results=await Promise.all(sources.map(async ([table,label])=>{
+  try{
+   const rows=await getRows(table);
+   return {table,rows};
+  }catch(error){
+   console.error("Gagal memuat tabel "+table+":",error);
+   failed.push({table,label,message:error?.message||"Tidak diketahui"});
+   return {table,rows:[]};
+  }
+ }));
+ results.forEach(({table,rows})=>{
+  const key=table==="field_jobs"?"jobs":table;
+  cache[key]=rows;
+ });
+
+ // Data teknisi bersifat tambahan; kegagalannya tidak boleh memblokir halaman lain.
  try{
-  $("connectionStatus").textContent="Database Supabase terhubung.";
-  const results=await Promise.all([
-   getRows("networks"),
-   getRows("routers"),
-   getRows("packages"),
-   getRows("customers"),
-   getRows("invoices"),
-   getRows("payments"),
-   getRows("tickets"),
-   getRows("field_jobs")
-  ]);
-  [cache.networks,cache.routers,cache.packages,cache.customers,
-   cache.invoices,cache.payments,cache.tickets,cache.jobs]=results;
-
-  if(isCustomer()){
-   cache.customers=cache.customers.filter(c=>c.user_id===currentUser.id);
-   const ids=cache.customers.map(c=>c.id);
-   cache.invoices=cache.invoices.filter(x=>ids.includes(x.customer_id));
-   const invoiceIds=cache.invoices.map(x=>x.id);
-   cache.payments=cache.payments.filter(x=>invoiceIds.includes(x.invoice_id));
-   cache.tickets=cache.tickets.filter(x=>ids.includes(x.customer_id));
-  }
-  if(isTech()){
-   cache.jobs=cache.jobs.filter(x=>x.technician_id===currentUser.id);
-   cache.tickets=cache.tickets.filter(x=>x.technician_id===currentUser.id);
-  }
-
   cache.technicians=await getRows("profiles",q=>q.eq("role","technician"));
+ }catch(error){
+  cache.technicians=[];
+  console.error("Gagal memuat daftar teknisi dari profiles:",error);
+  failed.push({table:"profiles",label:"Daftar teknisi",message:error?.message||"Tidak diketahui"});
+ }
+
+ if(isCustomer()){
+  cache.customers=cache.customers.filter(c=>c.user_id===currentUser.id);
+  const ids=cache.customers.map(c=>c.id);
+  cache.invoices=cache.invoices.filter(x=>ids.includes(x.customer_id));
+  const invoiceIds=cache.invoices.map(x=>x.id);
+  cache.payments=cache.payments.filter(x=>invoiceIds.includes(x.invoice_id));
+  cache.tickets=cache.tickets.filter(x=>ids.includes(x.customer_id));
+ }
+ if(isTech()){
+  cache.jobs=cache.jobs.filter(x=>x.technician_id===currentUser.id);
+  cache.tickets=cache.tickets.filter(x=>x.technician_id===currentUser.id);
+ }
+
+ // Tetap render modul yang datanya berhasil dimuat.
+ try{
   renderAll();
- }catch(e){
-  showError(e);
-  $("connectionStatus").textContent="Gagal memuat sebagian data. Periksa hak akses database.";
+ }catch(error){
+  console.error("Kesalahan saat menampilkan modul:",error);
+  toast("Data berhasil dimuat sebagian, tetapi ada tampilan modul yang bermasalah. Periksa Console (F12). ");
+ }
+
+ if(failed.length){
+  const names=failed.map(x=>x.label).join(", ");
+  $("connectionStatus").textContent="Sebagian data gagal dimuat: "+names+". Modul lain tetap ditampilkan.";
+  console.warn("Ringkasan kegagalan pemuatan:",failed);
+  toast("Gagal memuat: "+names+". Periksa izin RLS dan Console (F12).");
+ }else{
+  $("connectionStatus").textContent="Semua data berhasil dimuat dari Supabase.";
  }
 }
 
