@@ -509,7 +509,83 @@ function showError(error){
 function setMessage(message){
  $("loginMessage").textContent=message;
 }
+// =================================================
+// PENDAFTARAN PELANGGAN BARU
+// =================================================
 
+function showRegister(){
+ $("loginForm").classList.add("hidden");
+ document.querySelector(
+  'button[onclick="showRegister()"]'
+ ).classList.add("hidden");
+
+ $("registerBox").classList.remove("hidden");
+ $("registerMessage").textContent="";
+}
+
+function hideRegister(){
+ $("registerBox").classList.add("hidden");
+ $("loginForm").classList.remove("hidden");
+
+ document.querySelector(
+  'button[onclick="showRegister()"]'
+ ).classList.remove("hidden");
+
+ $("registerMessage").textContent="";
+}
+
+async function registerCustomer(){
+
+ const name=$("regName").value.trim();
+ const phone=$("regPhone").value.trim();
+ const address=$("regAddress").value.trim();
+ const email=$("regEmail").value.trim();
+ const password=$("regPassword").value;
+
+ const message=$("registerMessage");
+
+ if(!name||!phone||!address||!email||!password){
+  message.textContent="Semua kolom wajib diisi.";
+  return;
+ }
+
+ if(password.length<6){
+  message.textContent="Password minimal 6 karakter.";
+  return;
+ }
+
+ message.textContent="Sedang membuat akun...";
+
+ const {data,error}=await db.auth.signUp({
+  email:email,
+  password:password,
+  options:{
+   data:{
+    full_name:name,
+    phone:phone,
+    address:address
+   }
+  }
+ });
+
+ if(error){
+  message.textContent="Gagal mendaftar: "+error.message;
+  return;
+ }
+
+ if(data.session){
+  await db.auth.signOut();
+ }
+
+ $("regName").value="";
+ $("regPhone").value="";
+ $("regAddress").value="";
+ $("regEmail").value="";
+ $("regPassword").value="";
+
+ message.textContent=
+  "Pendaftaran berhasil. Silakan login setelah konfirmasi email jika diminta. Akun menunggu persetujuan Admin.";
+}
 // =================================================
 // 2. LOGIN DAN AUTENTIKASI
 // =================================================
