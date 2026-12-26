@@ -142,13 +142,56 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
   <h2>Masuk Aplikasi</h2>
   <p>Silakan login menggunakan akun terdaftar.</p>
   <form id="loginForm">
-   <label>Email</label>
-   <input id="loginEmail" type="email" required placeholder="email@anda.com">
-   <label>Password</label>
-   <input id="loginPassword" type="password" required placeholder="Password">
-   <button class="btn full" type="submit">LOGIN</button>
-  </form>
-  <p id="loginMessage"></p>
+ <label>Email</label>
+ <input id="loginEmail" type="email" required
+ placeholder="email@anda.com">
+
+ <label>Password</label>
+ <input id="loginPassword" type="password" required
+ placeholder="Password">
+
+ <button class="btn full" type="submit">LOGIN</button>
+</form>
+
+<button class="btn full gray" type="button"
+ onclick="showRegister()">
+ DAFTAR PELANGGAN BARU
+</button>
+
+<p id="loginMessage"></p>
+
+<div id="registerBox" class="hidden">
+ <hr>
+ <h2>Daftar Pelanggan</h2>
+
+ <label>Nama lengkap</label>
+ <input id="regName" type="text">
+
+ <label>Nomor HP</label>
+ <input id="regPhone" type="tel">
+
+ <label>Alamat</label>
+ <input id="regAddress" type="text">
+
+ <label>Email</label>
+ <input id="regEmail" type="email">
+
+ <label>Password</label>
+ <input id="regPassword" type="password"
+ minlength="6">
+
+ <button class="btn full green" type="button"
+ onclick="registerCustomer()">
+ BUAT AKUN
+ </button>
+
+ <button class="btn full gray" type="button"
+ onclick="hideRegister()">
+ KEMBALI LOGIN
+ </button>
+
+ <p id="registerMessage"></p>
+</div>
  </div>
 </section>
 
