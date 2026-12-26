@@ -626,6 +626,52 @@ $("loginForm").addEventListener("submit",async e=>{
 
 async function loadSession(user){
  currentUser=user;
+
+ const {data:profile,error}=await db.from("profiles")
+  .select("*")
+  .eq("id",user.id)
+  .maybeSingle();
+
+ if(error||!profile){
+  await db.auth.signOut();
+  setMessage("Profil pengguna belum dibuat. Hubungi Admin.");
+  return;
+ }
+
+ // PEMERIKSAAN STATUS PELANGGAN
+ if(profile.role==="customer"){
+
+  const {data:customer,error:customerError}=await db
+   .from("customers")
+   .select("status")
+   .eq("user_id",user.id)
+   .maybeSingle();
+
+  if(customerError||!customer){
+   await db.auth.signOut();
+   setMessage("Data pelanggan tidak ditemukan. Hubungi Admin.");
+   return;
+  }
+
+  if(customer.status==="pending"){
+   await db.auth.signOut();
+   setMessage("Pendaftaran berhasil. Akun Anda masih menunggu persetujuan Admin.");
+   return;
+  }
+ }
+
+ currentProfile=profile;
+
+ $("loginScreen").classList.add("hidden");
+ $("app").classList.remove("hidden");
+
+ $("userName").textContent=profile.full_name||user.email;
+ $("userRole").textContent=profile.role.toUpperCase();
+
+ applyPermissions();
+ await loadAll();
+{
+ currentUser=user;
  const {data:profile,error}=await db.from("profiles")
   .select("*").eq("id",user.id).maybeSingle();
 
