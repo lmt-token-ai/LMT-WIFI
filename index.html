@@ -154,6 +154,24 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
  <button class="btn full" type="submit">LOGIN</button>
 </form>
 
+<button class="btn full gray" type="button" id="forgotPasswordButton"
+ onclick="sendPasswordReset()">LUPA PASSWORD</button>
+
+<div id="recoveryBox" class="hidden">
+ <hr>
+ <h2>Buat Password Baru</h2>
+ <p>Masukkan password baru untuk akun Anda.</p>
+ <label>Password baru</label>
+ <input id="newPassword" type="password" minlength="8"
+  autocomplete="new-password" placeholder="Minimal 8 karakter">
+ <label>Ulangi password baru</label>
+ <input id="confirmNewPassword" type="password" minlength="8"
+  autocomplete="new-password" placeholder="Ulangi password baru">
+ <button class="btn full green" type="button" id="saveNewPasswordButton"
+  onclick="saveNewPassword()">SIMPAN PASSWORD BARU</button>
+ <p id="recoveryMessage"></p>
+</div>
+
 <button class="btn full gray" type="button"
  onclick="showRegister()">
  DAFTAR PELANGGAN BARU
@@ -514,6 +532,67 @@ function setMessage(message){
  $("loginMessage").textContent=message;
 }
 // =================================================
+// RESET PASSWORD SUPABASE
+// =================================================
+function showRecovery(){
+ $("loginForm").classList.add("hidden");
+ $("forgotPasswordButton").classList.add("hidden");
+ document.querySelector('button[onclick="showRegister()"]').classList.add("hidden");
+ $("registerBox").classList.add("hidden");
+ $("recoveryBox").classList.remove("hidden");
+ $("loginMessage").textContent="";
+ $("recoveryMessage").textContent="Tautan pemulihan diterima. Silakan buat password baru.";
+}
+
+async function sendPasswordReset(){
+ if(!db){setMessage("Database belum siap. Muat ulang halaman.");return}
+ const email=$("loginEmail").value.trim();
+ if(!email){setMessage("Masukkan email terlebih dahulu, lalu klik Lupa Password.");$("loginEmail").focus();return}
+ setMessage("Mengirim tautan reset password...");
+ try{
+  const redirectTo=window.location.origin+window.location.pathname;
+  const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});
+  if(error)throw error;
+  setMessage("Jika email terdaftar, tautan reset password telah dikirim. Periksa kotak masuk dan folder spam.");
+ }catch(error){
+  console.error("Password reset request failed:",error);
+  setMessage(error.message||"Gagal mengirim tautan reset password.");
+ }
+}
+
+async function saveNewPassword(){
+ const button=$("saveNewPasswordButton");
+ const password=$("newPassword").value;
+ const confirm=$("confirmNewPassword").value;
+ if(password.length<8){$("recoveryMessage").textContent="Password minimal 8 karakter.";return}
+ if(password!==confirm){$("recoveryMessage").textContent="Konfirmasi password tidak sama.";return}
+ if(!db){$("recoveryMessage").textContent="Database belum siap. Muat ulang halaman.";return}
+ button.disabled=true;
+ button.textContent="MENYIMPAN...";
+ try{
+  const {error}=await db.auth.updateUser({password});
+  if(error)throw error;
+  $("newPassword").value="";
+  $("confirmNewPassword").value="";
+  await db.auth.signOut();
+  $("recoveryBox").classList.add("hidden");
+  $("loginForm").classList.remove("hidden");
+  $("forgotPasswordButton").classList.remove("hidden");
+  document.querySelector('button[onclick="showRegister()"]').classList.remove("hidden");
+  $("loginMessage").textContent="Password berhasil diperbarui. Silakan login dengan password baru.";
+  if(window.history && window.history.replaceState){
+   window.history.replaceState({},document.title,window.location.pathname+window.location.search);
+  }
+ }catch(error){
+  console.error("Password update failed:",error);
+  $("recoveryMessage").textContent=error.message||"Password gagal diperbarui. Minta tautan reset baru.";
+ }finally{
+  button.disabled=false;
+  button.textContent="SIMPAN PASSWORD BARU";
+ }
+}
+
+// =================================================
 // PENDAFTARAN PELANGGAN BARU
 // =================================================
 
@@ -617,24 +696,32 @@ async function init(){
  }
  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
+ db.auth.onAuthStateChange((event,session)=>{
+  if(event==="PASSWORD_RECOVERY"){
+   $("loginScreen").classList.remove("hidden");
+   $("app").classList.add("hidden");
+   showRecovery();
+  }else if(event==="SIGNED_OUT"){
+   currentUser=null;currentProfile=null;
+   $("app").classList.add("hidden");
+   $("loginScreen").classList.remove("hidden");
+  }
+ });
+
  try{
   const {data:{session},error}=await db.auth.getSession();
   if(error)throw error;
-  if(session) await loadSession(session.user);
+  const recoveryLink=new URLSearchParams(window.location.hash.replace(/^#/,""));
+  if(recoveryLink.get("type")==="recovery"){
+   $("loginScreen").classList.remove("hidden");
+   showRecovery();
+  }else if(session) await loadSession(session.user);
   else $("loginScreen").classList.remove("hidden");
  }catch(error){
   console.error(error);
   $("loginScreen").classList.remove("hidden");
   setMessage("Gagal menghubungi Supabase: "+(error.message||"Periksa koneksi."));
  }
-
- db.auth.onAuthStateChange((event,session)=>{
-  if(event==="SIGNED_OUT"){
-   currentUser=null;currentProfile=null;
-   $("app").classList.add("hidden");
-   $("loginScreen").classList.remove("hidden");
-  }
- });
 }
 
 $("loginForm").addEventListener("submit",async e=>{
