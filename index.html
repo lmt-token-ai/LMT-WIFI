@@ -5,7 +5,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#102b50">
-<title>LMT-WIFI | ISP Management System</title>
+<meta name="description" content="LMT-WIFI ISP Management System">
+<title>LMT-WIFI | ISP Management System v2.0</title>
 
 <!-- Supabase -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -177,10 +178,13 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
  <input id="regEmail" type="email">
 
  <label>Password</label>
- <input id="regPassword" type="password"
- minlength="6">
+ <input id="regPassword" type="password" minlength="8"
+ autocomplete="new-password" placeholder="Minimal 8 karakter">
+ <label>Ulangi password</label>
+ <input id="regPasswordConfirm" type="password" minlength="8"
+ autocomplete="new-password" placeholder="Ulangi password">
 
- <button class="btn full green" type="button"
+ <button id="registerButton" class="btn full green" type="button"
  onclick="registerCustomer()">
  BUAT AKUN
  </button>
@@ -451,7 +455,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
  </section>
 
  </main>
- <footer>LMT-WIFI © 2026 | Integrated ISP Management System</footer>
+ <footer>LMT-WIFI © 2026 | Integrated ISP Management System v2.0</footer>
 </div>
 </div>
 
@@ -535,57 +539,69 @@ function hideRegister(){
 }
 
 async function registerCustomer(){
-
+ const button=$("registerButton");
  const name=$("regName").value.trim();
  const phone=$("regPhone").value.trim();
  const address=$("regAddress").value.trim();
- const email=$("regEmail").value.trim();
+ const email=$("regEmail").value.trim().toLowerCase();
  const password=$("regPassword").value;
-
+ const confirmPassword=$("regPasswordConfirm").value;
  const message=$("registerMessage");
 
- if(!name||!phone||!address||!email||!password){
-  message.textContent="Semua kolom wajib diisi.";
-  return;
+ if(!db){message.textContent="Koneksi database belum siap. Muat ulang halaman.";return;}
+ if(!name||!phone||!address||!email||!password||!confirmPassword){
+  message.textContent="Semua kolom wajib diisi.";return;
+ }
+ if(!/^\S+@\S+\.\S+$/.test(email)){
+  message.textContent="Format email tidak valid.";return;
+ }
+ if(password.length<8){
+  message.textContent="Password minimal 8 karakter.";return;
+ }
+ if(password!==confirmPassword){
+  message.textContent="Konfirmasi password tidak sama.";return;
  }
 
- if(password.length<6){
-  message.textContent="Password minimal 6 karakter.";
-  return;
- }
+ button.disabled=true;
+ button.textContent="SEDANG MEMBUAT AKUN...";
+ message.textContent="Mengirim pendaftaran ke server...";
+ try{
+  const {data,error}=await db.auth.signUp({
+   email,password,
+   options:{data:{full_name:name,phone,address}}
+  });
+  if(error)throw error;
+  if(!data?.user)throw new Error("Supabase belum mengembalikan data akun. Silakan coba kembali.");
 
- message.textContent="Sedang membuat akun...";
-
- const {data,error}=await db.auth.signUp({
-  email:email,
-  password:password,
-  options:{
-   data:{
-    full_name:name,
-    phone:phone,
-    address:address
-   }
+  // Profil dan data pelanggan dibuat otomatis oleh trigger database.
+  // Jangan membuat record langsung dari browser karena email confirmation
+  // dapat membuat sesi belum tersedia dan RLS akan menolak INSERT.
+  if(data.session){
+   await db.auth.signOut();
+   message.textContent="Pendaftaran berhasil. Akun menunggu persetujuan Admin sebelum dapat digunakan.";
+  }else{
+   message.textContent="Pendaftaran berhasil dikirim. Silakan cek email untuk verifikasi. Profil dan data pelanggan dibuat otomatis oleh database; akun menunggu persetujuan Admin.";
   }
- });
-
- if(error){
-  message.textContent="Gagal mendaftar: "+error.message;
-  return;
+  ["regName","regPhone","regAddress","regEmail","regPassword","regPasswordConfirm"].forEach(id=>$(id).value="");
+ }catch(error){
+  console.error("Register error:",error);
+  const raw=error?.message||"Kesalahan tidak diketahui.";
+  const lower=raw.toLowerCase();
+  if(lower.includes("already registered")||lower.includes("already been registered")){
+   message.textContent="Email ini sudah terdaftar. Silakan login atau gunakan fitur reset password.";
+  }else if(lower.includes("password")&&lower.includes("weak")){
+   message.textContent="Password terlalu mudah ditebak. Gunakan kombinasi yang lebih kuat.";
+  }else if(lower.includes("rate limit")||lower.includes("too many requests")){
+   message.textContent="Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.";
+  }else{
+   message.textContent="Pendaftaran gagal: "+raw;
+  }
+ }finally{
+  button.disabled=false;
+  button.textContent="BUAT AKUN";
  }
-
- if(data.session){
-  await db.auth.signOut();
- }
-
- $("regName").value="";
- $("regPhone").value="";
- $("regAddress").value="";
- $("regEmail").value="";
- $("regPassword").value="";
-
- message.textContent=
-  "Pendaftaran berhasil. Silakan login setelah konfirmasi email jika diminta. Akun menunggu persetujuan Admin.";
 }
+
 // =================================================
 // 2. LOGIN DAN AUTENTIKASI
 // =================================================
@@ -601,9 +617,16 @@ async function init(){
  }
  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
- const {data:{session}}=await db.auth.getSession();
- if(session) await loadSession(session.user);
- else $("loginScreen").classList.remove("hidden");
+ try{
+  const {data:{session},error}=await db.auth.getSession();
+  if(error)throw error;
+  if(session) await loadSession(session.user);
+  else $("loginScreen").classList.remove("hidden");
+ }catch(error){
+  console.error(error);
+  $("loginScreen").classList.remove("hidden");
+  setMessage("Gagal menghubungi Supabase: "+(error.message||"Periksa koneksi."));
+ }
 
  db.auth.onAuthStateChange((event,session)=>{
   if(event==="SIGNED_OUT"){
@@ -616,12 +639,17 @@ async function init(){
 
 $("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();
+ if(!db){setMessage("Database belum siap. Muat ulang halaman beberapa saat lagi.");return}
  setMessage("Sedang memeriksa akun...");
  const email=$("loginEmail").value.trim();
  const password=$("loginPassword").value;
- const {data,error}=await db.auth.signInWithPassword({email,password});
- if(error){setMessage(error.message);return}
- await loadSession(data.user);
+ try{
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error)throw error;
+  await loadSession(data.user);
+ }catch(error){
+  setMessage(error.message||"Login gagal. Silakan coba kembali.");
+ }
 });
 
 async function loadSession(user){
@@ -633,8 +661,9 @@ async function loadSession(user){
   .maybeSingle();
 
  if(error||!profile){
+  console.error("Profile lookup failed:",error);
   await db.auth.signOut();
-  setMessage("Profil pengguna belum dibuat. Hubungi Admin.");
+  setMessage("Profil akun belum tersedia. Pastikan SQL setup pendaftaran sudah dijalankan di Supabase, lalu hubungi Admin.");
   return;
  }
 
@@ -648,8 +677,9 @@ async function loadSession(user){
    .maybeSingle();
 
   if(customerError||!customer){
+   console.error("Customer lookup failed:",customerError);
    await db.auth.signOut();
-   setMessage("Data pelanggan tidak ditemukan. Hubungi Admin.");
+   setMessage("Data pelanggan belum tersedia. Hubungi Admin untuk sinkronisasi akun.");
    return;
   }
 
@@ -668,23 +698,6 @@ async function loadSession(user){
  $("userName").textContent=profile.full_name||user.email;
  $("userRole").textContent=profile.role.toUpperCase();
 
- applyPermissions();
- await loadAll();
-{
- currentUser=user;
- const {data:profile,error}=await db.from("profiles")
-  .select("*").eq("id",user.id).maybeSingle();
-
- if(error||!profile){
-  await db.auth.signOut();
-  setMessage("Profil pengguna belum dibuat. Hubungi Admin.");
-  return;
- }
- currentProfile=profile;
- $("loginScreen").classList.add("hidden");
- $("app").classList.remove("hidden");
- $("userName").textContent=profile.full_name||user.email;
- $("userRole").textContent=profile.role.toUpperCase();
  applyPermissions();
  await loadAll();
 }
@@ -997,7 +1010,7 @@ $("ticketForm").addEventListener("submit",async e=>{
 });
 async function updateTicket(id){
  const status=prompt("Status: assigned, processing, completed, cancelled");
- if(!["assigned","processing","completed","cancelled"].includes(status))return;
+ if(status===null||!["assigned","processing","completed","cancelled"].includes(status))return;
  const {error}=await db.from("tickets").update({
   status,completed_at:status==="completed"?new Date().toISOString():null
  }).eq("id",id);
@@ -1030,7 +1043,7 @@ $("jobForm").addEventListener("submit",async e=>{
 });
 async function updateJob(id){
  const status=prompt("Status: processing atau completed");
- if(!["processing","completed"].includes(status))return;
+ if(status===null||!["processing","completed"].includes(status))return;
  const {error}=await db.from("field_jobs").update({
   status,completed_at:status==="completed"?new Date().toISOString():null
  }).eq("id",id);
