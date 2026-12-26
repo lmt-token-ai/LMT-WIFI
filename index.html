@@ -842,6 +842,48 @@ function applyPermissions(){
 }
 
 // =================================================
+// LOGIN FORM
+// =================================================
+$("loginForm").addEventListener("submit", async (event) => {
+ event.preventDefault();
+ if (!db) {
+  setMessage("Koneksi Supabase belum siap. Muat ulang halaman.");
+  return;
+ }
+ const email = $("loginEmail").value.trim().toLowerCase();
+ const password = $("loginPassword").value;
+ const button = $("loginForm").querySelector('button[type="submit"]');
+ if (!email || !password) {
+  setMessage("Masukkan email dan password.");
+  return;
+ }
+ button.disabled = true;
+ button.textContent = "SEDANG LOGIN...";
+ setMessage("Memeriksa akun...");
+ try {
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  if (!data?.user) throw new Error("Login tidak mengembalikan data akun.");
+  await loadSession(data.user);
+ } catch (error) {
+  console.error("Login failed:", error);
+  const msg = error?.message || "Login gagal.";
+  if (/invalid login credentials/i.test(msg)) {
+   setMessage("Email atau password salah. Jika baru reset password, pastikan proses SIMPAN PASSWORD BARU berhasil.");
+  } else if (/email not confirmed/i.test(msg)) {
+   setMessage("Email belum diverifikasi. Periksa email atau minta admin memverifikasi akun.");
+  } else if (/too many requests|rate limit/i.test(msg)) {
+   setMessage("Terlalu banyak percobaan login. Tunggu beberapa saat sebelum mencoba lagi.");
+  } else {
+   setMessage("Login gagal: " + msg);
+  }
+ } finally {
+  button.disabled = false;
+  button.textContent = "LOGIN";
+ }
+});
+
+// =================================================
 // 3. MENU
 // =================================================
 document.querySelectorAll(".nav[data-page]").forEach(btn=>{
