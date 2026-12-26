@@ -101,7 +101,12 @@ th{background:#f8fafc;color:#475569}
 .actions{display:flex;gap:6px;flex-wrap:wrap}
 .small-btn{border:0;border-radius:5px;padding:6px 9px;background:#e0f2fe;color:#075985;font-size:11px}
 .empty{text-align:center;padding:25px;color:var(--muted)}
-#map{height:390px;border-radius:10px;z-index:1}
+#map{height:540px;border-radius:10px;z-index:1;border:1px solid #3c9fe5;box-shadow:0 8px 20px #0005}
+.map-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.map-toolbar input,.map-toolbar select{max-width:260px;flex:1;min-width:150px}
+.map-legend{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;color:var(--muted);font-size:12px}
+.map-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+@media(max-width:650px){#map{height:420px}.map-toolbar input,.map-toolbar select{max-width:none}}
 .router{
  border:1px solid var(--border);border-radius:9px;
  padding:15px;margin-bottom:10px;display:flex;
@@ -450,17 +455,27 @@ footer{color:#9fc5ed}
   <div class="panel">
    <h3>GPS dan Peta Jaringan</h3>
    <p class="muted">Gunakan GPS perangkat untuk mencatat titik survei, pelanggan, dan infrastruktur.</p>
-   <button class="btn" id="gpsButton">Ambil Lokasi GPS</button>
+   <div class="map-toolbar">
+    <button class="btn" id="gpsButton" type="button">◎ Lokasi Saya</button>
+    <button class="btn gray" id="mapFitButton" type="button">Lihat Semua Titik</button>
+    <button class="btn gray" id="mapRefreshButton" type="button">Muat Ulang Peta</button>
+    <input id="mapSearch" placeholder="Cari pelanggan / aset..." aria-label="Cari lokasi peta">
+   </div>
    <p id="gpsResult" class="muted">Belum mengambil lokasi.</p>
+   <div class="map-legend">
+    <span><i class="map-dot" style="background:#2563eb"></i>Pelanggan</span>
+    <span><i class="map-dot" style="background:#16a34a"></i>Infrastruktur</span>
+    <span><i class="map-dot" style="background:#f97316"></i>Lokasi perangkat</span>
+   </div>
    <div id="map"></div>
-   <p class="muted">Peta menggunakan OpenStreetMap. Koordinat dapat disimpan sebagai aset jaringan.</p>
+   <p class="muted">Peta OpenStreetMap. Klik peta untuk mengisi koordinat aset. Penanda hanya tampil jika data koordinat tersedia.</p>
   </div>
   <div class="panel" id="assetPanel">
    <h3>Simpan Aset Infrastruktur</h3>
    <form id="assetForm">
     <label>Jaringan</label><select name="network_id" id="assetNetwork"></select>
     <label>Nama aset</label><input name="asset_name" required>
-    <label>Jenis aset</label><select name="asset_type"><option>ODP</option><option>ODC</option><option>POLE</option><option>TOWER</option><option>OLT</option><option>OTHER</option></select>
+    <label>Jenis aset</label><select name="asset_type"><option>ODP</option><option>ODC</option><option>POLE</option><option>TOWER</option><option>OLT</option><option>ROUTER</option><option>OTHER</option></select>
     <div class="form-grid">
      <div><label>Latitude</label><input name="latitude" id="assetLat" type="number" step="any" required></div>
      <div><label>Longitude</label><input name="longitude" id="assetLng" type="number" step="any" required></div>
@@ -555,9 +570,11 @@ let currentProfile = null;
 let map = null;
 let gpsMarker = null;
 let currentGPS = null;
+let mapLayers = {customers:null,assets:null};
+let mapMarkers = [];
 
 const cache = {
- customers:[],packages:[],networks:[],routers:[],
+ customers:[],packages:[],networks:[],routers:[],assets:[],
  invoices:[],payments:[],tickets:[],jobs:[],technicians:[]
 };
 
@@ -980,7 +997,8 @@ async function loadAll(){
   ["invoices","Tagihan"],
   ["payments","Pembayaran"],
   ["tickets","Gangguan"],
-  ["field_jobs","Pekerjaan teknisi"]
+  ["field_jobs","Pekerjaan teknisi"],
+  ["geo_assets","Aset infrastruktur"]
  ];
  const failed=[];
  $("connectionStatus").textContent="Menghubungkan dan memuat data...";
@@ -997,7 +1015,7 @@ async function loadAll(){
   }
  }));
  results.forEach(({table,rows})=>{
-  const key=table==="field_jobs"?"jobs":table;
+  const key=table==="field_jobs"?"jobs":(table==="geo_assets"?"assets":table);
   cache[key]=rows;
  });
 
@@ -1026,6 +1044,7 @@ async function loadAll(){
  // Tetap render modul yang datanya berhasil dimuat.
  try{
   renderAll();
+  if(map)renderMapMarkers();
  }catch(error){
   console.error("Kesalahan saat menampilkan modul:",error);
   toast("Data berhasil dimuat sebagian, tetapi ada tampilan modul yang bermasalah. Periksa Console (F12). ");
@@ -1204,32 +1223,84 @@ $("routerForm").addEventListener("submit",async e=>{
 });
 
 // =================================================
-// 12. GPS DAN PETA
-// =================================================
+// 12. GPS DAN PETA OPENSTREETMAP
 function initMap(){
- if(map)return;
- map=L.map("map").setView([0.55,123.06],12);
+ const el=$("map");
+ if(!el || typeof L==="undefined")return;
+ if(map){setTimeout(()=>map.invalidateSize(),100);renderMapMarkers();return;}
+ map=L.map("map",{zoomControl:true}).setView([-1.4748,124.8421],12);
  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
-  maxZoom:19,attribution:"© OpenStreetMap"
+  maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
  }).addTo(map);
+ mapLayers.customers=L.layerGroup().addTo(map);
+ mapLayers.assets=L.layerGroup().addTo(map);
+ map.on("click",e=>{
+  $("assetLat").value=e.latlng.lat.toFixed(7);
+  $("assetLng").value=e.latlng.lng.toFixed(7);
+  toast("Koordinat peta dimasukkan ke formulir aset.");
+ });
+ setTimeout(()=>map.invalidateSize(),150);
+ renderMapMarkers();
+}
+function validCoords(item){
+ const lat=Number(item.latitude),lng=Number(item.longitude);
+ return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180&&(lat!==0||lng!==0);
+}
+function renderMapMarkers(){
+ if(!map||!mapLayers.customers||!mapLayers.assets)return;
+ mapLayers.customers.clearLayers();mapLayers.assets.clearLayers();mapMarkers=[];
  cache.customers.forEach(c=>{
-  if(c.latitude&&c.longitude){
-   L.marker([c.latitude,c.longitude]).addTo(map)
-    .bindPopup(esc(c.full_name));
-  }
+  if(!validCoords(c))return;
+  const marker=L.circleMarker([Number(c.latitude),Number(c.longitude)],{
+   radius:8,color:"#1d4ed8",weight:2,fillColor:"#3b82f6",fillOpacity:.9
+  }).addTo(mapLayers.customers);
+  marker.bindPopup(`<b>Pelanggan: ${esc(c.full_name||"Tanpa nama")}</b><br>${esc(c.phone||"")}<br>${esc(c.address||"")}`);
+  marker._mapSearchText=(c.full_name||"")+" "+(c.address||"");mapMarkers.push(marker);
+ });
+ cache.assets.forEach(a=>{
+  if(!validCoords(a))return;
+  const marker=L.circleMarker([Number(a.latitude),Number(a.longitude)],{
+   radius:9,color:"#15803d",weight:2,fillColor:"#22c55e",fillOpacity:.9
+  }).addTo(mapLayers.assets);
+  const net=cache.networks.find(n=>n.id===a.network_id);
+  marker.bindPopup(`<b>${esc(a.asset_name||"Aset")}</b><br>Jenis: ${esc(a.asset_type||"-")}<br>Jaringan: ${esc(net?.name||"-")}<br>${esc(a.address||"")}<br><small>${Number(a.latitude).toFixed(6)}, ${Number(a.longitude).toFixed(6)}</small>`);
+  marker._mapSearchText=(a.asset_name||"")+" "+(a.asset_type||"")+" "+(a.address||"");mapMarkers.push(marker);
  });
 }
+function fitMapMarkers(){
+ if(!map)return;
+ const pts=[];
+ [...cache.customers,...cache.assets].forEach(x=>{if(validCoords(x))pts.push([Number(x.latitude),Number(x.longitude)])});
+ if(currentGPS)pts.push([currentGPS.lat,currentGPS.lng]);
+ if(pts.length===1)map.setView(pts[0],16);
+ else if(pts.length>1)map.fitBounds(L.latLngBounds(pts),{padding:[30,30],maxZoom:16});
+ else toast("Belum ada data koordinat untuk ditampilkan.");
+}
 $("gpsButton").addEventListener("click",()=>{
- if(!navigator.geolocation){toast("GPS tidak didukung browser.");return}
+ if(!navigator.geolocation){toast("GPS tidak didukung browser.");return;}
  $("gpsResult").textContent="Meminta izin lokasi...";
  navigator.geolocation.getCurrentPosition(pos=>{
   currentGPS={lat:pos.coords.latitude,lng:pos.coords.longitude};
-  $("assetLat").value=currentGPS.lat;$("assetLng").value=currentGPS.lng;
-  $("gpsResult").textContent=`Latitude ${currentGPS.lat} | Longitude ${currentGPS.lng}`;
+  $("assetLat").value=currentGPS.lat.toFixed(7);$("assetLng").value=currentGPS.lng.toFixed(7);
+  $("gpsResult").textContent=`Lokasi ditemukan: ${currentGPS.lat.toFixed(6)}, ${currentGPS.lng.toFixed(6)} (akurasi ±${Math.round(pos.coords.accuracy)} m)`;
   initMap();map.setView([currentGPS.lat,currentGPS.lng],17);
   if(gpsMarker)map.removeLayer(gpsMarker);
-  gpsMarker=L.marker([currentGPS.lat,currentGPS.lng]).addTo(map).bindPopup("Lokasi perangkat").openPopup();
- },err=>{$("gpsResult").textContent="GPS gagal. Periksa izin lokasi dan koneksi HTTPS."});
+  gpsMarker=L.marker([currentGPS.lat,currentGPS.lng]).addTo(map).bindPopup("Lokasi perangkat saat ini").openPopup();
+ },err=>{
+  const msg=err.code===1?"Izin lokasi ditolak.":(err.code===2?"Lokasi tidak tersedia.":"Waktu permintaan lokasi habis.");
+  $("gpsResult").textContent=msg+" Pastikan GPS aktif dan situs dibuka melalui HTTPS.";
+ },{enableHighAccuracy:true,timeout:15000,maximumAge:10000});
+});
+$("mapFitButton").addEventListener("click",fitMapMarkers);
+$("mapRefreshButton").addEventListener("click",async()=>{
+ try{cache.assets=await getRows("geo_assets");renderMapMarkers();fitMapMarkers();toast("Peta diperbarui.");}
+ catch(err){showError(err);}
+});
+$("mapSearch").addEventListener("input",e=>{
+ const q=e.target.value.trim().toLowerCase();
+ if(!q)return;
+ const found=mapMarkers.find(m=>(m._mapSearchText||"").toLowerCase().includes(q));
+ if(found){map.setView(found.getLatLng(),17);found.openPopup();}
 });
 
 $("assetForm").addEventListener("submit",async e=>{
@@ -1238,13 +1309,15 @@ $("assetForm").addEventListener("submit",async e=>{
   const d=formObject(e.target);
   d.latitude=Number(d.latitude);d.longitude=Number(d.longitude);
   if(!d.network_id)throw new Error("Pilih jaringan.");
+  if(!validCoords(d))throw new Error("Koordinat latitude/longitude tidak valid.");
   const {error}=await db.from("geo_assets").insert(d);
   if(error)throw error;
-  e.target.reset();toast("Aset infrastruktur disimpan.");
- }catch(err){showError(err)}
+  e.target.reset();await loadAll();
+  if(map){renderMapMarkers();fitMapMarkers();}
+  toast("Aset infrastruktur disimpan dan ditampilkan di peta.");
+ }catch(err){showError(err);}
 });
 
-// =================================================
 // 13. TIKET GANGGUAN
 // =================================================
 function renderTickets(){
