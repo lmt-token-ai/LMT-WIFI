@@ -1,1153 +1,167 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LMT-WIFI — ISP &amp; MikroTik Console</title>
-  <style>
-    :root {
-      --bg: #070b16;
-      --bg-grad: radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.14), transparent 36%),
-                 radial-gradient(circle at 88% 8%, rgba(34, 197, 94, 0.11), transparent 34%),
-                 radial-gradient(circle at 50% 100%, rgba(99, 102, 241, 0.12), transparent 45%);
-      --panel: rgba(15, 23, 46, 0.84);
-      --panel-solid: #101933;
-      --panel-2: rgba(24, 36, 68, 0.78);
-      --text: #eef4ff;
-      --muted: #9cb0d4;
-      --accent: #38bdf8;
-      --accent-2: #22c55e;
-      --accent-3: #818cf8;
-      --warn: #f59e0b;
-      --danger: #ef4444;
-      --border: rgba(148, 163, 184, 0.18);
-      --border-strong: rgba(56, 189, 248, 0.35);
-      --shadow: 0 18px 44px rgba(2, 6, 23, 0.48);
-      --radius: 16px;
-      --radius-sm: 10px;
-    }
-    body.light {
-      --bg: #eef3f9;
-      --bg-grad: radial-gradient(circle at 12% 10%, rgba(2, 132, 199, 0.10), transparent 38%),
-                 radial-gradient(circle at 88% 8%, rgba(22, 163, 74, 0.08), transparent 36%);
-      --panel: rgba(255, 255, 255, 0.88);
-      --panel-solid: #ffffff;
-      --panel-2: #f8fafc;
-      --text: #0f172a;
-      --muted: #475569;
-      --accent: #0284c7;
-      --accent-2: #16a34a;
-      --accent-3: #4f46e5;
-      --warn: #d97706;
-      --danger: #dc2626;
-      --border: rgba(15, 23, 42, 0.12);
-      --border-strong: rgba(2, 132, 199, 0.3);
-      --shadow: 0 14px 32px rgba(15, 23, 42, 0.08);
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; min-height: 100vh; }
-    body {
-      font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background-color: var(--bg);
-      background-image: var(--bg-grad);
-      color: var(--text);
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* Header */
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 18px;
-      background: var(--panel);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-bottom: 1px solid var(--border);
-    }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 0.02em; }
-    .brand-mark {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      display: grid;
-      place-items: center;
-      background: linear-gradient(135deg, var(--accent), var(--accent-3));
-      color: #04101d;
-      font-weight: 900;
-      font-size: 14px;
-      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
-    }
-    .badge {
-      font-size: 11px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.14);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.32);
-      font-weight: 600;
-    }
-    .badge.admin {
-      background: rgba(34, 197, 94, 0.16);
-      color: var(--accent-2);
-      border-color: rgba(34, 197, 94, 0.36);
-    }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
-    /* Controls */
-    button, input, select, textarea {
-      font: inherit;
-      color: var(--text);
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 9px 12px;
-      transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
-    }
-    input:focus, select:focus, textarea:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
-    }
-    button { cursor: pointer; font-weight: 600; }
-    button:hover:not(:disabled) { border-color: var(--border-strong); transform: translateY(-1px); }
-    button:active:not(:disabled) { transform: translateY(0); }
-    button.primary {
-      background: linear-gradient(135deg, var(--accent), #0ea5e9);
-      color: #04101d;
-      border-color: transparent;
-      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.28);
-    }
-    button.success {
-      background: linear-gradient(135deg, var(--accent-2), #15803d);
-      color: #05180c;
-      border-color: transparent;
-      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.26);
-    }
-    button.danger { background: var(--danger); color: #fff; border-color: transparent; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-
-    /* Layout */
-    .layout {
-      display: grid;
-      grid-template-columns: 256px 1fr;
-      min-height: calc(100vh - 60px);
-    }
-    @media (max-width: 900px) {
-      .layout { grid-template-columns: 1fr; }
-      aside {
-        position: static;
-        max-height: none;
-        border-right: none;
-        border-bottom: 1px solid var(--border);
-      }
-      .sidebar-tables {
-        display: flex;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        gap: 6px;
-        padding-bottom: 4px;
-      }
-      .sidebar-tables .nav-btn { width: auto; flex: 0 0 auto; white-space: nowrap; }
-    }
-    aside {
-      position: sticky;
-      top: 60px;
-      align-self: start;
-      max-height: calc(100vh - 60px);
-      overflow-y: auto;
-      background: var(--panel);
-      backdrop-filter: blur(12px);
-      border-right: 1px solid var(--border);
-      padding: 14px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .nav-title {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      margin: 12px 8px 6px;
-      font-weight: 700;
-    }
-    .nav-title:first-child { margin-top: 2px; }
-    .nav-btn {
-      width: 100%;
-      text-align: left;
-      background: transparent;
-      border-color: transparent;
-      padding: 9px 12px;
-      font-size: 13px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .nav-btn.active {
-      background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.08));
-      border-color: rgba(56, 189, 248, 0.32);
-      color: var(--text);
-      box-shadow: inset 3px 0 0 var(--accent);
-    }
-
-    main { padding: 20px; display: flex; flex-direction: column; gap: 16px; max-width: 1440px; width: 100%; margin: 0 auto; }
-
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-
-    .card {
-      background: var(--panel);
-      backdrop-filter: blur(12px);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px;
-      box-shadow: var(--shadow);
-    }
-    .card h3 { margin: 0 0 8px; font-size: 16px; letter-spacing: -0.01em; }
-    .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
-    .kpi-card { position: relative; overflow: hidden; }
-    .kpi-card::after {
-      content: "";
-      position: absolute;
-      inset: auto -20px -30px auto;
-      width: 96px;
-      height: 96px;
-      border-radius: 999px;
-      background: radial-gradient(circle, rgba(56, 189, 248, 0.18), transparent 70%);
-      pointer-events: none;
-    }
-    .kpi { font-size: 26px; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
-    .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
-
-    .channel-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-    .channel-pill {
-      padding: 10px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      text-align: left;
-      cursor: pointer;
-    }
-    .channel-pill strong { display: block; font-size: 13px; }
-    .channel-pill span { font-size: 11px; color: var(--muted); }
-
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th {
-      position: sticky;
-      top: 0;
-      background: var(--panel-solid);
-      z-index: 1;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-    }
-    th, td {
-      text-align: left;
-      padding: 10px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }
-    tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
-    .table-wrap { overflow: auto; max-height: 420px; border-radius: 12px; border: 1px solid var(--border); }
-
-    .toast {
-      position: fixed;
-      right: 18px;
-      bottom: 18px;
-      z-index: 60;
-      max-width: 380px;
-      padding: 12px 16px;
-      border-radius: 12px;
-      background: var(--panel-solid);
-      border: 1px solid var(--border-strong);
-      box-shadow: var(--shadow);
-      display: none;
-      font-size: 13px;
-    }
-    .qr-preview {
-      max-width: 230px;
-      width: 100%;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      display: none;
-      box-shadow: var(--shadow);
-    }
-    #map { height: 260px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(2, 6, 23, 0.65);
-      backdrop-filter: blur(4px);
-      z-index: 39;
-    }
-    .modal-card {
-      position: fixed;
-      inset: 0;
-      margin: auto;
-      max-width: 480px;
-      width: calc(100% - 28px);
-      height: fit-content;
-      max-height: calc(100vh - 36px);
-      overflow-y: auto;
-      z-index: 40;
-    }
-    .diag-log {
-      margin-top: 12px;
-      padding: 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      white-space: pre-wrap;
-    }
-    .hidden { display: none !important; }
-    @media (max-width: 600px) {
-      main { padding: 12px; }
-      .grid-2 { grid-template-columns: minmax(0, 1fr); }
-      .grid-3 { grid-template-columns: minmax(0, 1fr); }
-      .card { padding: 14px; }
-      .channel-pills { grid-template-columns: 1fr; }
-      .toolbar { width: 100%; }
-      .toolbar button { flex: 1; }
-      #map { height: 240px; }
-    }
-
-    /* LMT-WIFI premium refresh */
-    :root { --radius: 20px; --radius-sm: 12px; --accent: #27c3ff; --accent-3: #8b7cff; }
-    body { background-color:#070b18; background-image: radial-gradient(ellipse at 15% 0%,rgba(39,195,255,.18),transparent 36%), radial-gradient(ellipse at 90% 8%,rgba(139,124,255,.16),transparent 34%), linear-gradient(180deg,#080d1d,#0b1224 58%,#080d1b); }
-    header { padding: 15px clamp(14px,3vw,32px); background:rgba(8,14,30,.82); border-bottom:1px solid rgba(148,163,184,.16); box-shadow:0 10px 35px rgba(0,0,0,.18); }
-    .brand { gap:12px; letter-spacing:.01em; font-size:16px; }
-    .brand-mark { width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#39d4ff,#6878ff 75%);color:#061222;font-size:15px;box-shadow:0 8px 28px rgba(39,195,255,.3); }
-    .layout { grid-template-columns:270px minmax(0,1fr); }
-    aside { padding:22px 15px; background:rgba(10,17,35,.72); border-right:1px solid rgba(148,163,184,.13); }
-    .nav-title { margin:17px 10px 9px; color:#7f96bd; letter-spacing:.13em; }
-    .nav-btn { padding:12px 14px; border-radius:13px; font-size:13px; color:#c5d3ed; }
-    .nav-btn:hover { background:rgba(74,110,170,.12); }
-    .nav-btn.active { background:linear-gradient(100deg,rgba(39,195,255,.2),rgba(104,120,255,.1));border-color:rgba(39,195,255,.24);box-shadow:inset 3px 0 #27c3ff,0 8px 22px rgba(0,0,0,.12); }
-    main { padding:clamp(14px,2.5vw,30px); gap:20px; }
-    .card { background:linear-gradient(145deg,rgba(20,32,59,.94),rgba(12,21,42,.94)); border:1px solid rgba(148,174,220,.15); border-radius:20px; padding:22px; box-shadow:0 18px 48px rgba(0,0,0,.22); }
-    .card h3 { font-size:17px; margin-bottom:14px; }
-    .kpi-card { min-height:128px; display:flex;flex-direction:column;justify-content:center; }
-    .kpi { font-size:clamp(25px,3vw,34px); letter-spacing:-.04em; }
-    .muted { color:#9aafd1; }
-    button,input,select,textarea { border-radius:12px; }
-    button { padding:10px 15px; }
-    button.primary { background:linear-gradient(120deg,#39d4ff,#5685ff);color:#061222;box-shadow:0 8px 24px rgba(39,160,255,.22); }
-    button.success { background:linear-gradient(120deg,#36d399,#13a878);color:#041b15; }
-    input,select,textarea { background:rgba(5,12,27,.58); border-color:rgba(148,174,220,.2); min-height:43px; }
-    .field { gap:8px; margin-bottom:15px; }
-    .field label { color:#a9bbd8; font-size:12px; letter-spacing:.02em; }
-    .channel-pill { padding:14px; border-radius:15px; background:linear-gradient(145deg,rgba(28,45,78,.8),rgba(13,24,46,.9)); }
-    .channel-pill strong { margin-bottom:4px; }
-    .table-wrap { border-radius:14px; }
-    .backdrop { background:rgba(2,6,18,.78);backdrop-filter:blur(8px); }
-    .modal-card { border-radius:22px; border:1px solid rgba(91,178,255,.24); background:linear-gradient(145deg,#14213d,#0c162c); box-shadow:0 30px 90px rgba(0,0,0,.55); }
-    .auth-card { width:min(440px,calc(100vw - 28px)); padding:26px; }
-    .auth-brand { display:flex;align-items:center;gap:14px;margin-bottom:22px; }
-    .auth-brand h3 { margin:0 0 4px; font-size:20px; }
-    .auth-brand p { margin:0; }
-    .auth-main { width:100%; min-height:48px; }
-    .auth-divider { display:flex;align-items:center;gap:12px;margin:20px 0 14px;color:#8095b8;font-size:11px;text-transform:uppercase;letter-spacing:.12em; }
-    .auth-divider:before,.auth-divider:after { content:"";height:1px;background:rgba(148,163,184,.18);flex:1; }
-    .auth-card > button:not(.auth-main) { width:100%;margin:5px 0; }
-    .auth-link { background:transparent;border-color:transparent;color:#62cfff;text-decoration:underline; }
-    .auth-footer { justify-content:space-between;margin-top:18px;padding-top:14px;border-top:1px solid rgba(148,163,184,.14); }
-    .auth-note { font-size:11px;margin:13px 0 0; }
-    @media (max-width:900px) { .layout { grid-template-columns:1fr; } aside { padding:10px 12px; } .nav-title { margin:7px 8px; } }
-    @media (max-width:600px) { header { gap:10px; } .brand { font-size:14px; } .brand-mark { width:36px;height:36px; } main { padding:12px; } .card { padding:16px; } .grid-2,.grid-3 { grid-template-columns:minmax(0,1fr); } .channel-pills { grid-template-columns:repeat(3,minmax(0,1fr)); } .channel-pill { padding:10px 7px; } .channel-pill span { font-size:11px; } .auth-card { padding:21px; } }
-  </style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#081321">
+<title>LMT-WIFI | Network Management</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#081321;--panel:#101f33;--panel2:#152941;--line:#263d57;--txt:#eef6ff;--muted:#9aadc3;--cyan:#42d6e8;--blue:#668bff;--green:#39d6a0;--red:#ff788b;--amber:#ffcc78}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#12334c 0,transparent 32%),var(--bg);color:var(--txt);font:14px system-ui,-apple-system,Segoe UI,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}.hidden{display:none!important}.auth{min-height:100vh;display:grid;place-items:center;padding:20px}.authbox{width:min(440px,100%);padding:28px;background:#102137;border:1px solid var(--line);border-radius:20px;box-shadow:0 25px 80px #0008}.brand{display:flex;gap:12px;align-items:center;margin-bottom:20px}.logo{width:45px;height:45px;border-radius:14px;background:linear-gradient(135deg,var(--cyan),var(--blue));display:grid;place-items:center;color:#061321;font-weight:900}.brand b{font-size:20px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:1.3px}.auth h1{font-size:23px;margin:8px 0}.muted{color:var(--muted)}.field{width:100%;padding:11px 12px;background:#091727;color:var(--txt);border:1px solid var(--line);border-radius:10px;outline:none}.field:focus{border-color:var(--cyan)}.formgroup{display:grid;gap:6px;margin:12px 0}.formgroup label{font-size:11px;color:var(--muted)}.btn{padding:10px 13px;border:1px solid var(--line);background:#1a3049;color:var(--txt);border-radius:10px;font-weight:700;font-size:12px}.btn:hover{border-color:var(--cyan)}.primary{background:linear-gradient(110deg,#28b8ca,#627df0);border:0;color:#061321}.full{width:100%}.authnote,.notice{padding:11px 13px;border:1px solid #84652c66;background:#3a2e174d;border-radius:11px;color:#ffdb9a;font-size:11px;line-height:1.5}.authnote{margin-top:16px}.app{display:grid;grid-template-columns:238px 1fr;min-height:100vh}.side{position:sticky;top:0;height:100vh;background:#091625ed;border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:18px}.side .brand{padding:4px 6px;margin:0}.side .logo{width:38px;height:38px}.side .brand b{font-size:16px}.nav{display:grid;gap:5px}.nav button{background:none;border:0;color:#a9bad0;text-align:left;padding:11px;border-radius:10px}.nav button.active,.nav button:hover{background:#1b3d59;color:#fff}.sidefoot{margin-top:auto;color:var(--muted);font-size:10px;border-top:1px solid var(--line);padding:14px 6px}.main{min-width:0;padding:22px clamp(14px,3vw,34px)}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}.eyebrow{font-size:10px;color:var(--cyan);letter-spacing:1.5px;font-weight:800}.top h1{margin:4px 0;font-size:24px}.userarea{display:flex;align-items:center;gap:10px}.userarea small{color:var(--muted)}.view{display:none}.view.active{display:block}.grid{display:grid;gap:13px}.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0}.card{background:linear-gradient(145deg,#12243a,#0f1d30);border:1px solid var(--line);border-radius:15px;padding:16px;min-width:0}.statlabel{font-size:11px;color:var(--muted)}.statnum{font-size:28px;font-weight:850;margin:8px 0}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.twocol{grid-template-columns:1fr 1fr}.sectionhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:13px}.sectionhead h3{font-size:14px;margin:0}.sectionhead small{display:block;color:var(--muted);font-size:10px}.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tools .field{width:auto;min-width:150px}table{width:100%;border-collapse:collapse;min-width:650px}th{text-align:left;color:#8fa5bf;font-size:10px;padding:11px;border-bottom:1px solid var(--line)}td{padding:11px;border-bottom:1px solid #20334b;font-size:11px}tr:hover td{background:#ffffff05}.tablewrap{overflow:auto}.tag{display:inline-block;padding:4px 8px;border-radius:99px;background:#173c34;color:#78e7b9;font-size:9px;font-weight:800}.tag.warn{background:#49371b;color:#ffda8b}.tag.bad{background:#4a202c;color:#ff9dad}.tag.info{background:#1b3657;color:#9bcaff}.empty{padding:25px;text-align:center;color:var(--muted);font-size:11px}.modal{position:fixed;inset:0;background:#000a;z-index:10;display:none;place-items:center;padding:15px}.modal.open{display:grid}.modalbox{width:min(520px,100%);max-height:90vh;overflow:auto;background:#102137;border:1px solid var(--line);border-radius:16px;padding:20px}.modalbox h3{margin:0 0 12px}.modalactions{display:flex;justify-content:flex-end;gap:8px;margin-top:15px}.twofields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,20px);opacity:0;transition:.2s;background:#e8f8ff;color:#071321;border-radius:10px;padding:11px 15px;z-index:30;font-weight:800;font-size:12px}.toast.show{opacity:1;transform:translate(-50%,0)}#map{height:420px;border-radius:12px;overflow:hidden}.mutedline{font-size:10px;color:var(--muted)}@media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}.app{grid-template-columns:1fr}.side{height:auto;position:relative;padding:10px;border-right:0;border-bottom:1px solid var(--line);gap:9px}.sidefoot{display:none}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;padding:9px;font-size:11px}.nav button:before{content:""} .main{padding:15px 12px}.twocol{grid-template-columns:1fr}}@media(max-width:520px){.top h1{font-size:20px}.userarea small{display:none}.stats{gap:8px}.statnum{font-size:23px}.card{padding:12px}.twofields{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="brand-mark">LMT</div>
-      <span>LMT-WIFI</span>
-      <span id="authBadge" class="badge">Guest</span>
-      <span id="roleBadge" class="badge admin hidden">ADMIN</span>
-    </div>
-    <div class="toolbar">
-      <button id="btnTheme" type="button">Tema</button>
-      <button id="btnOpenPay" class="primary" type="button">Bayar Tagihan</button>
-      <button id="btnAuthToggle" type="button">Login / Akun</button>
-    </div>
-  </header>
-
-  <div class="layout">
-    <aside>
-      <div class="nav-title">Utama</div>
-      <button class="nav-btn active" data-tab="dashboard" type="button">Dashboard &amp; Peta</button>
-      <button class="nav-btn" data-tab="payments" type="button">Pembayaran &amp; QRIS</button>
-
-      <div class="nav-title">16 Tabel ISP &amp; MikroTik</div>
-      <div id="tableNav" class="sidebar-tables"></div>
-    </aside>
-
-    <main>
-      <section id="tab-dashboard" class="tab-panel">
-        <div class="grid-3">
-          <div class="card kpi-card">
-            <div class="muted">Status Layanan</div>
-            <div id="kpiSbStatus" class="kpi">Memuat...</div>
-          </div>
-          <div class="card kpi-card">
-            <div class="muted">Tagihan (Invoices)</div>
-            <div id="kpiInvoices" class="kpi">-</div>
-          </div>
-          <div class="card kpi-card">
-            <div class="muted">Pembayaran (Payments)</div>
-            <div id="kpiPayments" class="kpi">-</div>
-          </div>
-        </div>
-
-        <div class="grid-2" style="margin-top: 14px;">
-          <div class="card">
-            <h3>Grafik Pembayaran per Kanal</h3>
-            <canvas id="payChart" height="160"></canvas>
-            <div id="chartFallback" class="muted">Chart.js fallback aktif jika CDN diblokir.</div>
-          </div>
-          <div class="card">
-            <h3>Peta Aset / Node (Leaflet)</h3>
-            <div id="map"></div>
-          </div>
-        </div>
-      </section>
-
-      <section id="tab-payments" class="tab-panel hidden">
-        <div class="grid-2">
-          <div class="card">
-            <h3>Kirim Pembayaran (Normalisasi Method)</h3>
-            <form id="payForm">
-              <div class="field">
-                <label for="payInvoiceId">ID Tagihan (Invoice ID)</label>
-                <input id="payInvoiceId" placeholder="opsional / UUID invoice" />
-              </div>
-              <div class="field">
-                <label for="payCustomerId">ID Pelanggan (Customer ID)</label>
-                <input id="payCustomerId" placeholder="opsional / UUID customer" />
-              </div>
-              <div class="field">
-                <label for="payAmount">Nominal (IDR)</label>
-                <input id="payAmount" type="number" min="1000" value="100000" required />
-              </div>
-              <div class="field">
-                <label for="payMethod">Kanal Pembayaran (qris / dana / mandiri)</label>
-                <select id="payMethod">
-                  <option value="qris">QRIS (qris)</option>
-                  <option value="dana">DANA (dana)</option>
-                  <option value="mandiri">Bank Mandiri (mandiri)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="payProofFile">Upload Bukti Transfer (Bucket qris-assets / bukti)</label>
-                <input id="payProofFile" type="file" accept="image/*" />
-              </div>
-              <button class="success" type="submit">Kirim Pembayaran</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <h3>Tujuan Pembayaran (payment_settings)</h3>
-            <div class="channel-pills">
-              <button type="button" class="channel-pill" data-select-method="qris"><strong>QRIS</strong><span>Rasyha Store</span></button>
-              <button type="button" class="channel-pill" data-select-method="dana"><strong>DANA</strong><span>E-Wallet</span></button>
-              <button type="button" class="channel-pill" data-select-method="mandiri"><strong>MANDIRI</strong><span>Transfer Bank</span></button>
-            </div>
-            <div id="paymentChannelsList" class="muted">Memuat pengaturan kanal...</div>
-            <div style="margin-top: 12px;">
-              <img id="qrPreviewImg" class="qr-preview" alt="QRIS Rasyha Store" />
-              <div id="qrFallbackBox" class="muted" style="margin-top: 8px;">
-                QRIS Rasyha Store — NMID: <strong>ID1023289211253</strong>
-              </div>
-            </div>
-            <div id="adminSettingsBox" class="hidden" style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px;">
-              <strong>Edit Kanal (Khusus Admin)</strong>
-              <div class="field" style="margin-top: 8px;">
-                <label for="editCode">Kode Kanal</label>
-                <select id="editCode">
-                  <option value="qris">qris</option>
-                  <option value="dana">dana</option>
-                  <option value="mandiri">mandiri</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="editAccountNumber">Nomor Rekening / HP</label>
-                <input id="editAccountNumber" />
-              </div>
-              <div class="field">
-                <label for="editAccountHolder">Atas Nama</label>
-                <input id="editAccountHolder" />
-              </div>
-              <div class="field">
-                <label for="editQrUrl">QR Image URL (opsional)</label>
-                <input id="editQrUrl" placeholder="https://.../qris-rasyha-store.png" />
-              </div>
-              <button id="btnSaveSetting" class="primary" type="button">Simpan payment_settings</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="tab-table" class="tab-panel hidden">
-        <div class="card">
-          <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
-            <div>
-              <h3 id="activeTableTitle" style="margin: 0;">Tabel</h3>
-              <div class="muted">Mode baca aman via RLS + aksi terbatas sesuai peran.</div>
-            </div>
-            <div class="row">
-              <button id="btnRefreshTable" type="button">Muat Ulang</button>
-            </div>
-          </div>
-          <div id="routerCmdBox" class="hidden" style="margin-bottom: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2);">
-            <strong>Antrikan Perintah Router (router_commands)</strong>
-            <div class="row" style="margin-top: 8px;">
-              <input id="cmdRouterId" placeholder="router_id (UUID)" />
-              <input id="cmdText" placeholder="/system identity print" />
-              <button id="btnQueueCmd" class="primary" type="button">Kirim Perintah</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead id="tableHead"></thead>
-              <tbody id="tableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-    </main>
+<section id="auth" class="auth">
+<div class="authbox">
+ <div class="brand"><div class="logo">LM</div><div><b>LMT-WIFI</b><small>NETWORK MANAGEMENT</small></div></div>
+ <div id="loginPanel">
+  <div class="eyebrow">PORTAL PENGELOLAAN JARINGAN</div><h1>Masuk ke akun</h1>
+  <p class="muted" style="font-size:12px">Masuk menggunakan email yang sudah terdaftar.</p>
+  <form id="loginForm">
+   <div class="formgroup"><label>Email terdaftar</label><input class="field" id="loginEmail" type="email" autocomplete="username" required placeholder="nama@email.com"></div>
+   <div class="formgroup"><label>Password</label><input class="field" id="loginPassword" type="password" autocomplete="current-password" required placeholder="Masukkan password"></div>
+   <button class="btn primary full" type="submit" id="loginSubmit">Login</button>
+  </form>
+  <div class="row" style="margin-top:13px;flex-wrap:wrap">
+   <button class="btn" type="button" id="showSignup">＋ Login akun baru / Daftar</button>
+   <button class="btn" type="button" id="showForgot">Lupa password?</button>
   </div>
-
-  <!-- Backdrop & Modal Bayar Tagihan -->
-  <div id="payBackdrop" class="backdrop hidden"></div>
-  <div id="payModal" class="card modal-card hidden">
-    <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
-      <h3 style="margin: 0;">Bayar Tagihan Cepat</h3>
-      <button id="btnClosePayModal" type="button">Tutup</button>
-    </div>
-    <p class="muted" style="margin-top: 0;">Pilih kanal <strong>qris</strong>, <strong>dana</strong>, atau <strong>mandiri</strong> lalu buka form lengkap bila ingin upload bukti.</p>
-    <div class="channel-pills">
-      <button type="button" class="channel-pill" data-modal-method="qris"><strong>QRIS</strong><span>Rasyha Store</span></button>
-      <button type="button" class="channel-pill" data-modal-method="dana"><strong>DANA</strong><span>E-Wallet</span></button>
-      <button type="button" class="channel-pill" data-modal-method="mandiri"><strong>MANDIRI</strong><span>Transfer Bank</span></button>
-    </div>
-    <div id="modalChannelInfo" class="muted" style="margin-bottom: 10px;">NMID: <strong>ID1023289211253</strong></div>
-    <div class="field">
-      <label for="quickPayInvoice">ID Tagihan (opsional)</label>
-      <input id="quickPayInvoice" placeholder="UUID invoice" />
-    </div>
-    <div class="field">
-      <label for="quickPayAmount">Nominal (IDR)</label>
-      <input id="quickPayAmount" type="number" min="1000" value="100000" />
-    </div>
-    <div class="row">
-      <button id="btnQuickPaySubmit" class="success" type="button">Catat Pembayaran</button>
-      <button id="btnGoFullPay" type="button">Buka Form + Bukti</button>
-    </div>
-  </div>
-
-  <!-- Modal akun -->
-  <div id="authBackdrop" class="backdrop hidden"></div>
-  <div id="authModal" class="card modal-card auth-card hidden">
-    <div class="auth-brand"><div class="brand-mark">LMT</div><div><h3>Akun LMT-WIFI</h3><p class="muted">Masuk menggunakan email dan password akun Anda.</p></div></div>
-    <div class="field">
-      <label for="authEmail">Alamat Email</label>
-      <input id="authEmail" type="email" autocomplete="email" placeholder="nama@email.com" />
-    </div>
-    <div class="field">
-      <label for="authPassword">Password</label>
-      <input id="authPassword" type="password" autocomplete="current-password" placeholder="Masukkan password" />
-    </div>
-    <button id="btnSignIn" class="primary auth-main" type="button">Login</button>
-    <div class="auth-divider"><span>Akun baru?</span></div>
-    <button id="btnSignUp" type="button">Buat Akun</button>
-    <button id="btnResetPwd" type="button" class="auth-link">Lupa Password?</button>
-    <div id="setPasswordBox" class="hidden">
-      <div class="field"><label for="newPassword">Password Baru</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Minimal 8 karakter" /></div>
-      <button id="btnSaveNewPassword" class="success auth-main" type="button">Simpan Password Baru</button>
-    </div>
-    <div class="row auth-footer">
-      <button id="btnSignOut" class="danger" type="button">Logout</button>
-      <button id="btnCloseAuth" type="button">Tutup</button>
-    </div>
-    <p class="muted auth-note">Pendaftaran mungkin memerlukan verifikasi melalui email. Link reset akan dikirim ke alamat email akun Anda.</p>
-  </div>
-
-  <!-- Konfigurasi backend disembunyikan dari antarmuka. Nilai tetap dibaca dari penyimpanan browser. -->
-  <div class="hidden" aria-hidden="true"><input id="sbUrl"><input id="sbAnonKey"><button id="btnSaveSb" type="button"></button><button id="btnTestDiag" type="button"></button><div id="diagResult"></div></div>
-
-  <div id="toast" class="toast"></div>
-
-  <script>
-    (function () {
-      const TABLES_16 = [
-        "customers", "field_jobs", "geo_assets", "invoices",
-        "mikrotik_monitor", "networks", "packages", "payments",
-        "profiles", "router_commands", "router_connectors", "router_events",
-        "router_metrics", "router_sessions", "routers", "tickets"
-      ];
-
-      // Safe storage adapter for WebView / restricted privacy contexts
-      const safeStorage = {
-        get(k) {
-          try { return window.localStorage.getItem(k); } catch (_) { return null; }
-        },
-        set(k, v) {
-          try { window.localStorage.setItem(k, v); } catch (_) {}
-        }
-      };
-
-      // Konfigurasi publik Supabase untuk proyek LMT-WIFI.
-      // Publishable/anon key aman digunakan di browser; jangan pernah gunakan service_role key.
-      const SUPABASE_URL = "https://ikirycczadvbjibnlvdw.supabase.co";
-      const SUPABASE_KEY = "sb_publishable_IQGvpWuEoo3SnOPmiacMyQ_GQI4jkkM";
-
-      const state = {
-        sb: null,
-        user: null,
-        isAdmin: false,
-        activeTable: "customers",
-        modalMethod: "qris",
-        settings: {},
-        chart: null,
-        map: null
-      };
-
-      function toast(msg) {
-        const el = document.getElementById("toast");
-        el.textContent = msg;
-        el.style.display = "block";
-        clearTimeout(toast._t);
-        toast._t = setTimeout(() => { el.style.display = "none"; }, 3800);
-      }
-
-      function normalizeMethod(raw) {
-        const v = String(raw || "").trim().toLowerCase();
-        if (v === "qris" || v.includes("qr")) return "qris";
-        if (v === "dana" || v.includes("ewallet")) return "dana";
-        if (v === "mandiri" || v.includes("bank") || v.includes("transfer")) return "mandiri";
-        return "qris";
-      }
-
-      function setTab(name) {
-        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
-        document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-        const target = document.getElementById("tab-" + name);
-        if (target) target.classList.remove("hidden");
-        const btn = document.querySelector(`.nav-btn[data-tab="${name}"]`);
-        if (btn) btn.classList.add("active");
-        if (name === "dashboard" && state.map && typeof state.map.invalidateSize === "function") {
-          setTimeout(() => state.map.invalidateSize(), 120);
-        }
-      }
-
-      function setAuthModal(open) {
-        document.getElementById("authModal").classList.toggle("hidden", !open);
-        document.getElementById("authBackdrop").classList.toggle("hidden", !open);
-      }
-
-      function setPayModal(open) {
-        document.getElementById("payModal").classList.toggle("hidden", !open);
-        document.getElementById("payBackdrop").classList.toggle("hidden", !open);
-        if (open) updateModalChannelInfo();
-      }
-
-      function updateModalChannelInfo() {
-        const code = normalizeMethod(state.modalMethod);
-        const row = state.settings[code];
-        const info = document.getElementById("modalChannelInfo");
-        if (row) {
-          info.innerHTML = `Kanal <strong>${code.toUpperCase()}</strong>: ${row.account_number || "-"} (${row.account_holder || "-"})` +
-            (row.nmid ? ` · NMID: <strong>${row.nmid}</strong>` : "");
-        } else if (code === "qris") {
-          info.innerHTML = `Kanal <strong>QRIS</strong>: Rasyha Store · NMID: <strong>ID1023289211253</strong>`;
-        } else {
-          info.innerHTML = `Kanal <strong>${code.toUpperCase()}</strong>: Hubungkan Supabase untuk memuat detail rekening.`;
-        }
-      }
-
-      function buildTableNav() {
-        const nav = document.getElementById("tableNav");
-        nav.innerHTML = "";
-        TABLES_16.forEach(tbl => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "nav-btn";
-          btn.textContent = tbl;
-          btn.addEventListener("click", () => {
-            state.activeTable = tbl;
-            setTab("table");
-            document.querySelectorAll("#tableNav .nav-btn").forEach(x => x.classList.remove("active"));
-            btn.classList.add("active");
-            loadTable(tbl);
-          });
-          nav.appendChild(btn);
-        });
-      }
-
-      async function detectAdmin(user) {
-        state.isAdmin = false;
-        if (!user || !state.sb) {
-          document.getElementById("roleBadge").classList.add("hidden");
-          document.getElementById("adminSettingsBox").classList.add("hidden");
-          return;
-        }
-        try {
-          // Hak admin hanya dipercaya dari tabel profiles yang dilindungi RLS.
-          // user_metadata tidak dipakai karena dapat diubah oleh pemilik akun.
-          const { data, error } = await state.sb.from("profiles").select("role").eq("id", user.id).maybeSingle();
-          if (error) throw error;
-          state.isAdmin = String((data && data.role) || "").toLowerCase() === "admin";
-        } catch (_) {
-          state.isAdmin = false;
-        }
-        document.getElementById("roleBadge").classList.toggle("hidden", !state.isAdmin);
-        document.getElementById("adminSettingsBox").classList.toggle("hidden", !state.isAdmin);
-      }
-
-      function updateAuthUI() {
-        const badge = document.getElementById("authBadge");
-        badge.textContent = state.user ? (state.user.email || "Authenticated") : "Guest";
-      }
-
-      async function initSupabase() {
-        const url = (SUPABASE_URL || safeStorage.get("lmt_sb_url") || "").trim();
-        const key = (SUPABASE_KEY || safeStorage.get("lmt_sb_key") || "").trim();
-        document.getElementById("sbUrl").value = url;
-        document.getElementById("sbAnonKey").value = key;
-
-        if (!url || !key || !window.supabase || !window.supabase.createClient) {
-          document.getElementById("kpiSbStatus").textContent = "Belum Aktif";
-          return;
-        }
-        try {
-          if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) throw new Error("Project URL Supabase tidak valid.");
-          state.sb = window.supabase.createClient(url, key);
-          const { data, error } = await state.sb.auth.getSession();
-          if (error) throw error;
-          state.user = (data && data.session && data.session.user) || null;
-          document.getElementById("kpiSbStatus").textContent = "Online";
-          updateAuthUI();
-          await detectAdmin(state.user);
-          await loadPaymentSettings();
-          await loadKPIs();
-          await loadMapAssets();
-          state.sb.auth.onAuthStateChange((event, session) => {
-            state.user = (session && session.user) || null;
-            if (event === "PASSWORD_RECOVERY" || /type=recovery/.test(window.location.hash)) {
-              document.getElementById("setPasswordBox").classList.remove("hidden");
-              setAuthModal(true);
-            }
-            updateAuthUI();
-            // Hindari operasi Supabase bersarang langsung di callback auth.
-            setTimeout(async () => { await detectAdmin(state.user); await loadPaymentSettings(); }, 0);
-          });
-          toast("Supabase berhasil terhubung.");
-        } catch (err) {
-          state.sb = null;
-          state.user = null;
-          state.isAdmin = false;
-          updateAuthUI();
-          document.getElementById("kpiSbStatus").textContent = "Gangguan";
-          toast("Gagal inisialisasi Supabase: " + (err.message || err));
-        }
-      }
-
-      async function loadPaymentSettings() {
-        const box = document.getElementById("paymentChannelsList");
-        const img = document.getElementById("qrPreviewImg");
-        if (!state.sb) { box.textContent = "Hubungkan Supabase untuk memuat payment_settings."; return; }
-        try {
-          const { data, error } = await state.sb.from("payment_settings")
-            .select("code,label,account_number,account_holder,nmid,qr_image_url,is_active")
-            .eq("is_active", true);
-          if (error) throw error;
-          state.settings = {};
-          (data || []).forEach(row => { state.settings[normalizeMethod(row.code)] = row; });
-          box.replaceChildren();
-          if (!data || !data.length) box.textContent = "Belum ada kanal pembayaran aktif.";
-          (data || []).forEach(row => {
-            const line = document.createElement("div");
-            const strong = document.createElement("strong");
-            strong.textContent = String(row.code || "").toUpperCase();
-            line.append(strong, document.createTextNode(` — ${row.label || ""} | ${row.account_number || "-"} (${row.account_holder || "-"})`));
-            box.appendChild(line);
-          });
-          const qris = state.settings.qris;
-          if (qris && qris.qr_image_url) {
-            img.src = qris.qr_image_url; img.style.display = "block";
-            img.onerror = () => { img.style.display = "none"; };
-          } else { img.removeAttribute("src"); img.style.display = "none"; }
-          updateModalChannelInfo();
-        } catch (err) { box.textContent = "Gagal memuat payment_settings: " + (err.message || err); }
-      }
-
-      async function loadKPIs() {
-        if (!state.sb) return;
-        const inv = await state.sb.from("invoices").select("id", { count: "exact", head: true });
-        const pay = await state.sb.from("payments").select("id", { count: "exact", head: true });
-        if (!inv.error) document.getElementById("kpiInvoices").textContent = inv.count ?? 0;
-        if (!pay.error) document.getElementById("kpiPayments").textContent = pay.count ?? 0;
-
-        try {
-          const { data } = await state.sb.from("payments").select("method").limit(500);
-          if (Array.isArray(data) && state.chart) {
-            const counts = { qris: 0, dana: 0, mandiri: 0 };
-            data.forEach(r => {
-              const m = normalizeMethod(r.method);
-              counts[m] = (counts[m] || 0) + 1;
-            });
-            state.chart.data.datasets[0].data = [counts.qris, counts.dana, counts.mandiri];
-            state.chart.update();
-          }
-        } catch (_) {}
-      }
-
-      async function loadTable(name) {
-        if (!TABLES_16.includes(name)) return toast("Nama tabel tidak diizinkan.");
-        document.getElementById("activeTableTitle").textContent = "Tabel: " + name;
-        document.getElementById("routerCmdBox").classList.toggle("hidden", name !== "router_commands");
-        const thead = document.getElementById("tableHead"), tbody = document.getElementById("tableBody");
-        thead.replaceChildren(); tbody.replaceChildren();
-        const loading = document.createElement("tr"), loadingCell = document.createElement("td");
-        loadingCell.colSpan = 8; loadingCell.textContent = "Memuat data..."; loading.appendChild(loadingCell); tbody.appendChild(loading);
-        if (!state.sb) { loadingCell.textContent = "Supabase belum dihubungkan."; return; }
-        try {
-          const { data, error } = await state.sb.from(name).select("*").limit(50);
-          if (error) throw error;
-          tbody.replaceChildren();
-          if (!data || !data.length) { loadingCell.textContent = "Tidak ada data."; tbody.appendChild(loading); return; }
-          const cols = Object.keys(data[0]).slice(0, 8);
-          const headRow = document.createElement("tr");
-          cols.forEach(col => { const th = document.createElement("th"); th.textContent = col; headRow.appendChild(th); });
-          thead.appendChild(headRow);
-          data.forEach(row => {
-            const tr = document.createElement("tr");
-            cols.forEach(col => {
-              const td = document.createElement("td");
-              const value = row[col];
-              td.textContent = value == null ? "" : (typeof value === "object" ? JSON.stringify(value) : String(value));
-              tr.appendChild(td);
-            });
-            tbody.appendChild(tr);
-          });
-        } catch (err) {
-          tbody.replaceChildren(); const tr = document.createElement("tr"), td = document.createElement("td");
-          td.textContent = "Gagal membaca tabel / aturan RLS: " + (err.message || err); tr.appendChild(td); tbody.appendChild(tr);
-        }
-      }
-
-      function loadOptionalCDN() {
-        const scripts = [
-          "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
-          "https://cdn.jsdelivr.net/npm/chart.js@4",
-          "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-        ];
-        const css = document.createElement("link");
-        css.rel = "stylesheet";
-        css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-        document.head.appendChild(css);
-
-        let idx = 0;
-        function next() {
-          if (idx >= scripts.length) {
-            initSupabase();
-            initChartAndMap();
-            return;
-          }
-          const s = document.createElement("script");
-          s.src = scripts[idx++];
-          s.onload = next;
-          s.onerror = next;
-          document.head.appendChild(s);
-        }
-        next();
-      }
-
-      async function loadMapAssets() {
-        if (!state.sb || !state.map || !window.L) return;
-        try {
-          const { data, error } = await state.sb.from("geo_assets").select("*").limit(500);
-          if (error) return;
-          const points = [];
-          (data || []).forEach(row => {
-            const lat = Number(row.latitude ?? row.lat ?? row.latitude_decimal ?? row.y);
-            const lng = Number(row.longitude ?? row.lng ?? row.lon ?? row.longitude_decimal ?? row.x);
-            if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-              const label = row.name || row.asset_name || row.title || row.node_name || "Aset / Node";
-              window.L.marker([lat, lng]).addTo(state.map).bindPopup(String(label).replace(/[<>]/g, ""));
-              points.push([lat, lng]);
-            }
-          });
-          if (points.length) state.map.fitBounds(points, { padding: [24, 24], maxZoom: 14 });
-        } catch (_) { /* Peta dasar tetap tersedia jika skema geo_assets berbeda. */ }
-      }
-
-      function initChartAndMap() {
-        try {
-          if (window.Chart && !state.chart) {
-            state.chart = new window.Chart(document.getElementById("payChart"), {
-              type: "bar",
-              data: {
-                labels: ["qris", "dana", "mandiri"],
-                datasets: [{
-                  label: "Transaksi per Kanal",
-                  data: [0, 0, 0],
-                  backgroundColor: ["#38bdf8", "#22c55e", "#818cf8"]
-                }]
-              }
-            });
-            document.getElementById("chartFallback").style.display = "none";
-          }
-        } catch (_) {}
-
-        try {
-          if (window.L && !state.map) {
-            state.map = window.L.map("map").setView([0.54, 123.06], 11);
-            window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(state.map);
-            const marker = window.L.marker([0.54, 123.06]).addTo(state.map);
-            marker.bindPopup("Pusat peta LMT-WIFI — Manado");
-            loadMapAssets();
-          }
-        } catch (_) {
-          document.getElementById("map").innerHTML = "<div class='muted' style='padding:12px;'>Leaflet fallback aktif jika CDN diblokir.</div>";
-        }
-      }
-
-      async function insertPayment({ method, amount, invoice_id, customer_id, file }) {
-        if (!state.sb) { toast("Hubungkan Supabase dulu."); return false; }
-        const norm = normalizeMethod(method), numericAmount = Number(amount);
-        if (!Number.isFinite(numericAmount) || numericAmount < 1000) { toast("Nominal pembayaran minimal Rp1.000."); return false; }
-        if (!state.user) { toast("Silakan login sebelum mencatat pembayaran."); setAuthModal(true); return false; }
-        let proof_url = null;
-        if (file) {
-          if (!file.type || !file.type.startsWith("image/")) { toast("Bukti pembayaran harus berupa gambar."); return false; }
-          if (file.size > 5 * 1024 * 1024) { toast("Ukuran bukti maksimal 5 MB."); return false; }
-          const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-          const path = `proofs/${state.user.id}/${Date.now()}-${safeName}`;
-          const up = await state.sb.storage.from("qris-assets").upload(path, file, { upsert: false, contentType: file.type });
-          if (up.error) { toast("Upload bukti gagal: " + up.error.message); return false; }
-          const pub = state.sb.storage.from("qris-assets").getPublicUrl(path);
-          proof_url = pub && pub.data ? pub.data.publicUrl : null;
-          if (!proof_url) { toast("URL bukti pembayaran tidak berhasil dibuat."); return false; }
-        }
-        const payload = { amount: numericAmount, method: norm };
-        if (invoice_id) payload.invoice_id = invoice_id;
-        if (customer_id) payload.customer_id = customer_id;
-        if (proof_url) payload.proof_url = proof_url;
-        try {
-          const { error } = await state.sb.from("payments").insert(payload);
-          if (error) { toast("Gagal mencatat pembayaran: " + error.message); return false; }
-          toast(`Pembayaran (${norm}) berhasil dicatat.`);
-          await loadKPIs();
-          return true;
-        } catch (err) { toast("Kesalahan pembayaran: " + (err.message || err)); return false; }
-      }
-
-      // Theme persistence
-      if (safeStorage.get("lmt_theme") === "light") document.body.classList.add("light");
-
-      // Event bindings
-      document.getElementById("btnTheme").addEventListener("click", () => {
-        const isLight = document.body.classList.toggle("light");
-        safeStorage.set("lmt_theme", isLight ? "light" : "dark");
-      });
-      document.getElementById("btnOpenPay").addEventListener("click", () => setPayModal(true));
-      document.getElementById("btnClosePayModal").addEventListener("click", () => setPayModal(false));
-      document.getElementById("payBackdrop").addEventListener("click", () => setPayModal(false));
-      document.getElementById("btnGoFullPay").addEventListener("click", () => {
-        setPayModal(false);
-        document.getElementById("payMethod").value = state.modalMethod;
-        setTab("payments");
-      });
-
-      document.querySelectorAll("[data-modal-method]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          state.modalMethod = normalizeMethod(btn.dataset.modalMethod);
-          updateModalChannelInfo();
-        });
-      });
-
-      document.querySelectorAll("[data-select-method]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const m = normalizeMethod(btn.dataset.selectMethod);
-          document.getElementById("payMethod").value = m;
-          state.modalMethod = m;
-          updateModalChannelInfo();
-          toast(`Kanal dipilih: ${m}`);
-        });
-      });
-
-      document.getElementById("btnQuickPaySubmit").addEventListener("click", async () => {
-        const ok = await insertPayment({
-          method: state.modalMethod,
-          amount: document.getElementById("quickPayAmount").value,
-          invoice_id: document.getElementById("quickPayInvoice").value.trim() || null
-        });
-        if (ok) setPayModal(false);
-      });
-
-      document.querySelectorAll(".nav-btn[data-tab]").forEach(b => {
-        b.addEventListener("click", () => setTab(b.dataset.tab));
-      });
-      document.getElementById("btnRefreshTable").addEventListener("click", () => loadTable(state.activeTable));
-
-      document.getElementById("btnAuthToggle").addEventListener("click", () => {
-        const isHidden = document.getElementById("authModal").classList.contains("hidden");
-        setAuthModal(isHidden);
-      });
-      document.getElementById("btnCloseAuth").addEventListener("click", () => setAuthModal(false));
-      document.getElementById("authBackdrop").addEventListener("click", () => setAuthModal(false));
-
-      document.getElementById("btnSignIn").addEventListener("click", async () => {
-        const email = document.getElementById("authEmail").value.trim();
-        const password = document.getElementById("authPassword").value;
-        if (!state.sb) return toast("Koneksi database belum siap. Muat ulang halaman dan coba lagi.");
-        if (!email || !password) return toast("Isi email dan password terlebih dahulu.");
-        const button = document.getElementById("btnSignIn");
-        button.disabled = true; button.textContent = "Memeriksa...";
-        try {
-          const { error } = await state.sb.auth.signInWithPassword({ email, password });
-          if (error) throw error;
-          toast("Login berhasil.");
-          document.getElementById("authPassword").value = "";
-          setAuthModal(false);
-        } catch (error) {
-          toast("Login gagal: " + (error.message || "Periksa email dan password."));
-        } finally {
-          button.disabled = false; button.textContent = "Login";
-        }
-      });
-
-      document.getElementById("btnSignUp").addEventListener("click", async () => {
-        const email = document.getElementById("authEmail").value.trim();
-        const password = document.getElementById("authPassword").value;
-        if (!state.sb) return toast("Koneksi database belum siap. Muat ulang halaman dan coba lagi.");
-        if (!email || !password) return toast("Isi email dan password untuk membuat akun.");
-        if (password.length < 8) return toast("Password minimal 8 karakter.");
-        const button = document.getElementById("btnSignUp");
-        button.disabled = true; button.textContent = "Membuat akun...";
-        try {
-          const { data, error } = await state.sb.auth.signUp({ email, password, options: { emailRedirectTo: window.location.href } });
-          if (error) throw error;
-          toast(data.session ? "Akun berhasil dibuat dan Anda sudah login." : "Akun dibuat. Periksa email untuk verifikasi sebelum login.");
-        } catch (error) {
-          toast("Pembuatan akun gagal: " + (error.message || error));
-        } finally {
-          button.disabled = false; button.textContent = "Buat Akun";
-        }
-      });
-
-      document.getElementById("btnResetPwd").addEventListener("click", async () => {
-        const email = document.getElementById("authEmail").value.trim();
-        if (!state.sb) return toast("Koneksi database belum siap. Muat ulang halaman dan coba lagi.");
-        if (!email) return toast("Masukkan email akun Anda terlebih dahulu.");
-        try {
-          const { error } = await state.sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
-          if (error) throw error;
-          toast("Link reset password dikirim. Periksa email dan folder spam.");
-        } catch (error) {
-          toast("Gagal mengirim reset password: " + (error.message || error));
-        }
-      });
-
-      document.getElementById("btnSaveNewPassword").addEventListener("click", async () => {
-        if (!state.sb || !state.user) return toast("Buka tautan dari email terlebih dahulu.");
-        const password = document.getElementById("newPassword").value;
-        if (!password || password.length < 8) return toast("Password minimal 8 karakter.");
-        const { error } = await state.sb.auth.updateUser({ password });
-        if (error) return toast("Gagal menyimpan password: " + error.message);
-        document.getElementById("newPassword").value = "";
-        document.getElementById("setPasswordBox").classList.add("hidden");
-        toast("Password baru berhasil disimpan.");
-      });
-
-      document.getElementById("btnSignOut").addEventListener("click", async () => {
-        if (!state.sb) return;
-        await state.sb.auth.signOut();
-        setAuthModal(false);
-        toast("Logout.");
-      });
-
-      document.getElementById("btnSaveSb").addEventListener("click", () => {
-        safeStorage.set("lmt_sb_url", document.getElementById("sbUrl").value.trim());
-        safeStorage.set("lmt_sb_key", document.getElementById("sbAnonKey").value.trim());
-        initSupabase();
-      });
-
-      document.getElementById("btnTestDiag").addEventListener("click", async () => {
-        const out = document.getElementById("diagResult");
-        out.classList.remove("hidden");
-        if (!state.sb) {
-          out.textContent = "Supabase belum dihubungkan.";
-          return toast("Hubungkan Supabase dulu.");
-        }
-        const lines = [];
-        let ok = 0;
-        for (const t of TABLES_16) {
-          const { error, count } = await state.sb.from(t).select("id", { head: true, count: "exact" }).limit(1);
-          if (error) {
-            lines.push(`${t}: ERR (${error.code || error.message})`);
-          } else {
-            ok++;
-            lines.push(`${t}: OK (count=${count ?? "?"})`);
-          }
-        }
-        out.textContent = lines.join("\n");
-        toast(`Diagnostik selesai: ${ok}/${TABLES_16.length} tabel dapat diakses.`);
-      });
-
-      document.getElementById("payForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const ok = await insertPayment({
-          method: document.getElementById("payMethod").value,
-          amount: document.getElementById("payAmount").value,
-          invoice_id: document.getElementById("payInvoiceId").value.trim() || null,
-          customer_id: document.getElementById("payCustomerId").value.trim() || null,
-          file: document.getElementById("payProofFile").files[0]
-        });
-        if (ok) e.target.reset();
-      });
-
-      document.getElementById("btnSaveSetting").addEventListener("click", async () => {
-        if (!state.sb || !state.isAdmin) return toast("Khusus admin.");
-        const code = normalizeMethod(document.getElementById("editCode").value);
-        const payload = {
-          code,
-          account_number: document.getElementById("editAccountNumber").value.trim(),
-          account_holder: document.getElementById("editAccountHolder").value.trim(),
-          qr_image_url: document.getElementById("editQrUrl").value.trim() || null,
-          updated_at: new Date().toISOString()
-        };
-        const { error } = await state.sb.from("payment_settings").upsert(payload, { onConflict: "code" });
-        if (error) return toast("Gagal simpan payment_settings: " + error.message);
-        toast("payment_settings diperbarui.");
-        loadPaymentSettings();
-      });
-
-      document.getElementById("btnQueueCmd").addEventListener("click", async () => {
-        if (!state.sb || !state.isAdmin) return toast("Khusus admin.");
-        const router_id = document.getElementById("cmdRouterId").value.trim();
-        const command = document.getElementById("cmdText").value.trim();
-        if (!router_id || !command) return toast("Lengkapi router_id dan perintah.");
-        const { error } = await state.sb.from("router_commands").insert({ router_id, command, status: "queued" });
-        toast(error ? "Gagal antri perintah: " + error.message : "Perintah masuk antrean.");
-        if (!error) loadTable("router_commands");
-      });
-
-      buildTableNav();
-      loadOptionalCDN();
-    })();
-  </script>
-</body>
-</html>
+ </div>
+ <div id="signupPanel" class="hidden">
+  <div class="eyebrow">PENDAFTARAN</div><h1>Buat akun baru</h1>
+  <p class="muted" style="font-size:12px">Daftarkan email baru. Jika konfirmasi email diaktifkan di Supabase, buka email untuk mengaktifkan akun.</p>
+  <form id="signupForm">
+   <div class="formgroup"><label>Email baru</label><input class="field" id="signupEmail" type="email" autocomplete="email" required placeholder="nama@email.com"></div>
+   <div class="formgroup"><label>Password baru</label><input class="field" id="signupPassword" type="password" autocomplete="new-password" required minlength="6" placeholder="Minimal 6 karakter"></div>
+   <button class="btn primary full" type="submit">Daftar akun baru</button>
+  </form>
+  <div style="margin-top:13px"><button class="btn" type="button" data-back-login>← Kembali ke login</button></div>
+ </div>
+ <div id="forgotPanel" class="hidden">
+  <div class="eyebrow">PEMULIHAN AKUN</div><h1>Lupa password</h1>
+  <p class="muted" style="font-size:12px">Masukkan email terdaftar. Kami akan mengirim tautan untuk membuat password baru.</p>
+  <form id="forgotForm">
+   <div class="formgroup"><label>Email terdaftar</label><input class="field" id="forgotEmail" type="email" autocomplete="email" required placeholder="nama@email.com"></div>
+   <button class="btn primary full" type="submit">Kirim tautan pemulihan</button>
+  </form>
+  <div style="margin-top:13px"><button class="btn" type="button" data-back-login>← Kembali ke login</button></div>
+ </div>
+ <div id="resetPanel" class="hidden">
+  <div class="eyebrow">PASSWORD BARU</div><h1>Buat password baru</h1>
+  <p class="muted" style="font-size:12px">Buka tautan pemulihan dari email terlebih dahulu, lalu isi password baru di bawah ini.</p>
+  <form id="resetForm">
+   <div class="formgroup"><label>Password baru</label><input class="field" id="newPassword" type="password" autocomplete="new-password" required minlength="6" placeholder="Minimal 6 karakter"></div>
+   <div class="formgroup"><label>Ulangi password baru</label><input class="field" id="confirmPassword" type="password" autocomplete="new-password" required minlength="6" placeholder="Ketik ulang password"></div>
+   <button class="btn primary full" type="submit">Simpan password baru</button>
+  </form>
+  <div style="margin-top:13px"><button class="btn" type="button" data-back-login>← Kembali ke login</button></div>
+ </div>
+ <div class="authnote">Login hanya untuk email yang sudah terdaftar. Pembuatan akun, pemulihan password, dan akses aplikasi dikelola melalui Supabase Auth.</div>
+</div></section>
+<div id="app" class="app hidden">
+<aside class="side"><div class="brand"><div class="logo">LM</div><div><b>LMT-WIFI</b><small>NETWORK MANAGEMENT</small></div></div>
+<nav class="nav" id="nav">
+<button class="active" data-view="dashboard">▦ &nbsp; Dashboard</button><button data-view="networks">⌂ &nbsp; Jaringan</button><button data-view="customers">♙ &nbsp; Pelanggan</button><button data-view="packages">▤ &nbsp; Paket Internet</button><button data-view="invoices">▣ &nbsp; Tagihan</button><button data-view="payments">↗ &nbsp; Pembayaran</button><button data-view="routers">⌘ &nbsp; Router MikroTik</button><button data-view="sessions">◉ &nbsp; PPPoE & Hotspot</button><button data-view="tickets">⚑ &nbsp; Gangguan</button><button data-view="jobs">⚒ &nbsp; Pekerjaan Teknisi</button><button data-view="mapview">⌖ &nbsp; Peta Jaringan</button><button data-view="settings">⚙ &nbsp; Status Sistem</button>
+</nav><div class="sidefoot">Terhubung ke Supabase<br><span id="connectionText">Memeriksa sesi...</span></div></aside>
+<main class="main"><header class="top"><div><div class="eyebrow">NETWORK CONTROL CENTER</div><h1 id="pageTitle">Dashboard</h1></div><div class="userarea"><small id="who"></small><button class="btn" id="logout">Keluar</button></div></header>
+<section class="view active" id="dashboard"><div class="notice">Dashboard mengambil data langsung dari Supabase. Status MikroTik hanya nyata jika konektor perangkat sudah dipasang; angka simulasi tidak ditampilkan sebagai data real.</div><div class="grid stats"><div class="card"><div class="statlabel">Pelanggan</div><div class="statnum" id="kCustomers">—</div><span class="mutedline">Data tabel customers</span></div><div class="card"><div class="statlabel">Router terdaftar</div><div class="statnum" id="kRouters">—</div><span class="mutedline">Data tabel routers</span></div><div class="card"><div class="statlabel">Tagihan</div><div class="statnum" id="kInvoices">—</div><span class="mutedline">Data tabel invoices</span></div><div class="card"><div class="statlabel">Tiket gangguan</div><div class="statnum" id="kTickets">—</div><span class="mutedline">Data tabel tickets</span></div></div><div class="grid twocol"><div class="card"><div class="sectionhead"><h3>Ringkasan sistem</h3><button class="btn" onclick="refreshAll()">Muat ulang</button></div><div id="summary" class="muted">Memuat data...</div></div><div class="card"><div class="sectionhead"><h3>Catatan integrasi</h3></div><p class="muted" style="font-size:12px;line-height:1.7">Login dan pengelolaan data menggunakan Supabase. Pengambilan sesi PPPoE/Hotspot, trafik, ping, CPU, dan perintah router memerlukan Secure Connector terpisah. Jangan masukkan password router ke halaman web.</p></div></div></section>
+<section class="view" id="networks"><div class="sectionhead"><div><h3>Daftar jaringan</h3><small>Kelola jaringan milik operator</small></div><button class="btn primary" onclick="openForm('network')">＋ Tambah jaringan</button></div><div class="card"><div class="tablewrap"><table><thead><tr><th>NAMA</th><th>LOKASI</th><th>DESKRIPSI</th><th>STATUS</th></tr></thead><tbody id="networkRows"></tbody></table></div></div></section>
+<section class="view" id="customers"><div class="sectionhead"><div><h3>Pelanggan</h3><small>Data pelanggan internet</small></div><button class="btn primary" onclick="openForm('customer')">＋ Tambah pelanggan</button></div><div class="card"><div class="tools"><input class="field" id="customerSearch" placeholder="Cari nama pelanggan..." oninput="loadCustomers()"></div><div class="tablewrap"><table><thead><tr><th>KODE</th><th>NAMA</th><th>TELEPON</th><th>USERNAME</th><th>JENIS</th><th>STATUS</th></tr></thead><tbody id="customerRows"></tbody></table></div></div></section>
+<section class="view" id="packages"><div class="sectionhead"><div><h3>Paket internet</h3><small>Harga bulanan dan kecepatan</small></div><button class="btn primary" onclick="openForm('package')">＋ Tambah paket</button></div><div class="card"><div class="tablewrap"><table><thead><tr><th>NAMA PAKET</th><th>KECEPATAN</th><th>HARGA / BULAN</th><th>STATUS</th></tr></thead><tbody id="packageRows"></tbody></table></div></div></section>
+<section class="view" id="invoices"><div class="sectionhead"><div><h3>Tagihan</h3><small>Invoice pelanggan</small></div><button class="btn primary" onclick="openForm('invoice')">＋ Buat tagihan</button></div><div class="card"><div class="tablewrap"><table><thead><tr><th>NO. INVOICE</th><th>PELANGGAN</th><th>PERIODE</th><th>JUMLAH</th><th>JATUH TEMPO</th><th>STATUS</th></tr></thead><tbody id="invoiceRows"></tbody></table></div></div></section>
+<section class="view" id="payments"><div class="sectionhead"><div><h3>Pembayaran</h3><small>Pencatatan pembayaran invoice</small></div><button class="btn primary" onclick="openForm('payment')">＋ Catat pembayaran</button></div><div class="card"><div class="tablewrap"><table><thead><tr><th>INVOICE</th><th>JUMLAH</th><th>METODE</th><th>TANGGAL</th><th>REFERENSI</th></tr></thead><tbody id="paymentRows"></tbody></table></div></div></section>
+<section class="view" id="routers"><div class="notice">Pendaftaran router disimpan di database. Ini belum membuat koneksi VPN/API ke router secara otomatis.</div><div class="sectionhead"><div><h3>Router MikroTik</h3><small>RouterOS v6 dan v7</small></div><button class="btn primary" onclick="openForm('router')">＋ Daftarkan router</button></div><div class="card"><div class="tablewrap"><table><thead><tr><th>NAMA ROUTER</th><th>MODEL</th><th>VERSI ROS</th><th>IP / IDENTITAS</th><th>JENIS KONEKSI</th><th>STATUS</th></tr></thead><tbody id="routerRows"></tbody></table></div></div></section>
+<section class="view" id="sessions"><div class="notice">Sesi aktif akan muncul setelah Secure Connector mengirim data. Tabel kosong bukan berarti pelanggan pasti offline.</div><div class="card"><div class="sectionhead"><h3>Sesi PPPoE & Hotspot</h3><button class="btn" onclick="loadSessions()">Muat ulang</button></div><div class="tablewrap"><table><thead><tr><th>USERNAME</th><th>JENIS</th><th>IP</th><th>MAC</th><th>UPTIME</th><th>TERAKHIR TERLIHAT</th></tr></thead><tbody id="sessionRows"></tbody></table></div></div></section>
+<section class="view" id="tickets"><div class="sectionhead"><div><h3>Tiket gangguan</h3><small>Laporan pelanggan</small></div><button class="btn primary" onclick="openForm('ticket')">＋ Buat tiket</button></div><div class="card"><div class="tablewrap"><table><thead><tr><th>PELANGGAN</th><th>JUDUL</th><th>KATEGORI</th><th>STATUS</th><th>DIBUAT</th></tr></thead><tbody id="ticketRows"></tbody></table></div></div></section>
+<section class="view" id="jobs"><div class="sectionhead"><div><h3>Pekerjaan teknisi</h3><small>Penugasan lapangan</small></div><button class="btn primary" onclick="openForm('job')">＋ Buat pekerjaan</button></div><div class="card"><div class="tablewrap"><table><thead><tr><th>JENIS PEKERJAAN</th><th>PELANGGAN</th><th>JADWAL</th><th>STATUS</th><th>BIAYA</th></tr></thead><tbody id="jobRows"></tbody></table></div></div></section>
+<section class="view" id="mapview"><div class="notice">Peta menggunakan koordinat yang tersimpan pada customers dan geo_assets. Pastikan izin lokasi dan persetujuan pelanggan dipenuhi.</div><div class="card"><div id="map"></div></div></section>
+<section class="view" id="settings"><div class="grid twocol"><div class="card"><h3>Status koneksi</h3><p id="sysStatus" class="muted">Memeriksa...</p><p class="mutedline">Supabase URL: https://ikirycczadvbjibnlvdw.supabase.co</p></div><div class="card"><h3>Keamanan</h3><p class="muted" style="font-size:12px;line-height:1.7">Aplikasi menggunakan Publishable Key. Keamanan data harus ditegakkan melalui Row Level Security (RLS) pada setiap tabel. Peran yang terlihat di antarmuka bukan pengganti kebijakan RLS. Secret Key tidak boleh ditempatkan di HTML.</p></div></div></section>
+</main></div>
+<div class="modal" id="modal"><div class="modalbox"><h3 id="modalTitle">Form</h3><form id="dataForm"><div id="formFields"></div><div class="modalactions"><button type="button" class="btn" onclick="closeForm()">Batal</button><button class="btn primary" type="submit">Simpan</button></div></form></div></div><div id="toast" class="toast"></div>
+<script>
+const SUPABASE_URL="https://ikirycczadvbjibnlvdw.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_IQGvpWuEoo3SnOPmiacMyQ_GQI4jkkM";
+let sb=null,user=null,profile=null,currentForm=null,map=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>"Rp "+Number(n||0).toLocaleString("id-ID");
+const date=s=>s?new Date(s).toLocaleDateString("id-ID"):"—";
+function toast(m){$("toast").textContent=m;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600)}
+function fail(context,error){console.error(context,error);toast(context+": "+(error?.message||"gagal"))}
+function init(){if(!window.supabase?.createClient){toast("Library Supabase gagal dimuat. Periksa internet.");return}sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);sb.auth.onAuthStateChange((event,session)=>{
+ if(event==="PASSWORD_RECOVERY"){user=session?.user||null;$("app").classList.add("hidden");$("auth").classList.remove("hidden");showAuthPanel("reset");return;}
+ if(session?.user){user=session.user;enterApp();}
+ else{user=null;$("app").classList.add("hidden");$("auth").classList.remove("hidden");showAuthPanel("login");}
+});sb.auth.getSession().then(({data,error})=>{if(error)fail("Sesi",error);else if(data.session){user=data.session.user;enterApp()}})}
+function showAuthPanel(name){
+ ["login","signup","forgot","reset"].forEach(n=>$(n+"Panel").classList.toggle("hidden",n!==name));
+}
+$("showSignup").onclick=()=>showAuthPanel("signup");
+$("showForgot").onclick=()=>{$("forgotEmail").value=$("loginEmail").value;showAuthPanel("forgot")};
+document.querySelectorAll("[data-back-login]").forEach(b=>b.onclick=()=>showAuthPanel("login"));
+$("loginForm").onsubmit=async e=>{
+ e.preventDefault();
+ const email=$("loginEmail").value.trim(),password=$("loginPassword").value;
+ const {error}=await sb.auth.signInWithPassword({email,password});
+ if(error)fail("Login",error);
+};
+$("signupForm").onsubmit=async e=>{
+ e.preventDefault();
+ const email=$("signupEmail").value.trim(),password=$("signupPassword").value;
+ const {data,error}=await sb.auth.signUp({email,password});
+ if(error)return fail("Pendaftaran",error);
+ toast(data.session?"Akun berhasil dibuat.":"Pendaftaran diterima. Periksa email untuk konfirmasi.");
+ showAuthPanel("login");
+};
+$("forgotForm").onsubmit=async e=>{
+ e.preventDefault();
+ const email=$("forgotEmail").value.trim();
+ const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+ if(error)fail("Pemulihan password",error);
+ else toast("Jika email terdaftar, tautan pemulihan akan dikirim. Periksa inbox dan folder spam.");
+};
+$("resetForm").onsubmit=async e=>{
+ e.preventDefault();
+ const password=$("newPassword").value,confirm=$("confirmPassword").value;
+ if(password!==confirm)return toast("Password dan konfirmasi tidak sama.");
+ const {error}=await sb.auth.updateUser({password});
+ if(error)return fail("Menyimpan password baru",error);
+ toast("Password berhasil diperbarui. Silakan login kembali.");
+ await sb.auth.signOut();
+ showAuthPanel("login");
+};
+async function enterApp(){$("auth").classList.add("hidden");$("app").classList.remove("hidden");$("connectionText").textContent="Sesi login aktif";$("who").textContent=user.email||"Pengguna";await loadProfile();await refreshAll()}
+async function loadProfile(){const {data,error}=await sb.from("profiles").select("id,full_name,phone,role").eq("id",user.id).maybeSingle();if(error){$("sysStatus").textContent="Login berhasil, tetapi profil tidak dapat dibaca: "+error.message;return}profile=data;if(profile?.full_name)$("who").textContent=profile.full_name+" · "+(profile.role||"user")}
+const titles={dashboard:"Dashboard",networks:"Jaringan",customers:"Pelanggan",packages:"Paket Internet",invoices:"Tagihan",payments:"Pembayaran",routers:"Router MikroTik",sessions:"PPPoE & Hotspot",tickets:"Gangguan",jobs:"Pekerjaan Teknisi",mapview:"Peta Jaringan",settings:"Status Sistem"};
+function showView(v){document.querySelectorAll(".view").forEach(x=>x.classList.toggle("active",x.id===v));document.querySelectorAll(".nav button").forEach(x=>x.classList.toggle("active",x.dataset.view===v));$("pageTitle").textContent=titles[v]||v;if(v==="mapview")setTimeout(initMap,100);if(v==="sessions")loadSessions()}
+$("nav").onclick=e=>{const b=e.target.closest("[data-view]");if(b)showView(b.dataset.view)};
+async function rows(table,columns="*"){const {data,error}=await sb.from(table).select(columns).limit(200);if(error){fail("Membaca "+table,error);return null}return data||[]}
+function bodyRows(id,html,empty="Belum ada data."){$(id).innerHTML=html||`<tr><td colspan="10" class="empty">${empty}</td></tr>`}
+async function refreshAll(){await Promise.all([loadDashboard(),loadNetworks(),loadCustomers(),loadPackages(),loadInvoices(),loadPayments(),loadRouters(),loadSessions(),loadTickets(),loadJobs()]);$("sysStatus").textContent="Supabase aktif untuk sesi ini. Tabel dan tindakan tetap tunduk pada RLS."}
+async function loadDashboard(){const tables=["customers","routers","invoices","tickets"];for(const t of tables){const {count,error}=await sb.from(t).select("*",{count:"exact",head:true});$("k"+t[0].toUpperCase()+t.slice(1)).textContent=error?"!":count??0;if(error)console.warn(t,error)}$("summary").innerHTML=`Akun: <b>${esc(user.email)}</b><br>Peran profil: <b>${esc(profile?.role||"belum terbaca")}</b><br>Waktu pemeriksaan: ${new Date().toLocaleString("id-ID")}`}
+async function loadNetworks(){const d=await rows("networks","id,name,description,location,is_active,created_at");if(!d)return;bodyRows("networkRows",d.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.location||"—")}</td><td>${esc(x.description||"—")}</td><td><span class="tag ${x.is_active===false?"warn":""}">${x.is_active===false?"Nonaktif":"Aktif"}</span></td></tr>`).join(""))}
+async function loadCustomers(){const d=await rows("customers","id,customer_code,full_name,phone,username,service_type,status,created_at");if(!d)return;const q=($("customerSearch")?.value||"").toLowerCase();bodyRows("customerRows",d.filter(x=>(x.full_name||"").toLowerCase().includes(q)).map(x=>`<tr><td>${esc(x.customer_code||"—")}</td><td>${esc(x.full_name)}</td><td>${esc(x.phone||"—")}</td><td>${esc(x.username||"—")}</td><td>${esc(x.service_type||"—")}</td><td><span class="tag">${esc(x.status||"—")}</span></td></tr>`).join(""))}
+async function loadPackages(){const d=await rows("packages");if(!d)return;bodyRows("packageRows",d.map(x=>`<tr><td>${esc(x.package_name)}</td><td>${esc(x.speed||"—")}</td><td>${money(x.monthly_price)}</td><td><span class="tag">${x.is_active===false?"Nonaktif":"Aktif"}</span></td></tr>`).join(""))}
+async function loadInvoices(){const d=await rows("invoices","id,customer_id,invoice_number,billing_period,amount,due_date,status");if(!d)return;const ids=[...new Set(d.map(x=>x.customer_id))];let names={};if(ids.length){const c=await sb.from("customers").select("id,full_name").in("id",ids);if(!c.error)(c.data||[]).forEach(x=>names[x.id]=x.full_name)}bodyRows("invoiceRows",d.map(x=>`<tr><td>${esc(x.invoice_number)}</td><td>${esc(names[x.customer_id]||x.customer_id)}</td><td>${date(x.billing_period)}</td><td>${money(x.amount)}</td><td>${date(x.due_date)}</td><td><span class="tag ${x.status==="paid"||x.status==="lunas"?"":"warn"}">${esc(x.status||"—")}</span></td></tr>`).join(""))}
+async function loadPayments(){const d=await rows("payments","id,invoice_id,amount,payment_method,method,payment_date,reference_number");if(!d)return;bodyRows("paymentRows",d.map(x=>`<tr><td>${esc(x.invoice_id)}</td><td>${money(x.amount)}</td><td>${esc(x.payment_method||x.method||"—")}</td><td>${date(x.payment_date)}</td><td>${esc(x.reference_number||"—")}</td></tr>`).join(""))}
+async function loadRouters(){const d=await rows("routers","id,router_name,ip_address,router_model,router_os_version,connection_type,status,identity_name,connector_status");if(!d)return;bodyRows("routerRows",d.map(x=>`<tr><td>${esc(x.router_name)}</td><td>${esc(x.router_model||"—")}</td><td>${esc(x.router_os_version||"—")}</td><td>${esc(x.ip_address||x.identity_name||"—")}</td><td>${esc(x.connection_type||"—")}</td><td><span class="tag ${/online|connected/i.test((x.status||"")+" "+(x.connector_status||""))?"":"warn"}">${esc(x.status||x.connector_status||"Belum tersambung")}</span></td></tr>`).join(""))}
+async function loadSessions(){const d=await rows("router_sessions","id,router_id,username,service_type,ip_address,mac_address,uptime,last_seen");if(!d)return;bodyRows("sessionRows",d.map(x=>`<tr><td>${esc(x.username)}</td><td>${esc(x.service_type)}</td><td>${esc(x.ip_address||"—")}</td><td>${esc(x.mac_address||"—")}</td><td>${esc(x.uptime||"—")}</td><td>${date(x.last_seen)}</td></tr>`).join(""))}
+async function loadTickets(){const d=await rows("tickets","id,customer_id,title,category,status,created_at");if(!d)return;bodyRows("ticketRows",d.map(x=>`<tr><td>${esc(x.customer_id)}</td><td>${esc(x.title)}</td><td>${esc(x.category||"—")}</td><td><span class="tag warn">${esc(x.status||"baru")}</span></td><td>${date(x.created_at)}</td></tr>`).join(""))}
+async function loadJobs(){const d=await rows("field_jobs","id,customer_id,job_type,description,status,scheduled_date,estimated_cost");if(!d)return;bodyRows("jobRows",d.map(x=>`<tr><td>${esc(x.job_type)}</td><td>${esc(x.customer_id||"—")}</td><td>${date(x.scheduled_date)}</td><td>${esc(x.status||"—")}</td><td>${money(x.estimated_cost)}</td></tr>`).join(""))}
+const forms={
+ network:{title:"Tambah jaringan",fields:[["name","Nama jaringan","text",true],["location","Lokasi","text"],["description","Deskripsi","text"]],table:"networks",build:v=>({name:v.name,location:v.location||null,description:v.description||null,is_active:true})},
+ package:{title:"Tambah paket",fields:[["package_name","Nama paket","text",true],["speed","Kecepatan","text"],["monthly_price","Harga bulanan (angka)","number",true],["description","Deskripsi","text"]],table:"packages",build:v=>({package_name:v.package_name,speed:v.speed||null,monthly_price:Number(v.monthly_price),description:v.description||null,is_active:true})},
+ customer:{title:"Tambah pelanggan",fields:[["full_name","Nama lengkap","text",true],["customer_code","Kode pelanggan","text"],["phone","Nomor telepon","text"],["address","Alamat","text"],["username","Username PPPoE / Hotspot","text"],["service_type","Jenis layanan (PPPoE / Hotspot)","text"],["status","Status","text"]],table:"customers",build:v=>({...v,user_id:user.id,full_name:v.full_name,status:v.status||"active"})},
+ router:{title:"Daftarkan router",fields:[["router_name","Nama router","text",true],["router_model","Model router","text"],["router_os_version","Versi RouterOS (6.x / 7.x)","text"],["ip_address","IP VPN / alamat manajemen","text"],["connection_type","Jenis koneksi (VPN)","text"],["identity_name","Identity MikroTik","text"]],table:"routers",build:v=>({...v,status:"pending",management_mode:"connector",connector_status:"not_installed"})},
+ invoice:{title:"Buat tagihan",fields:[["customer_id","ID pelanggan (UUID)","text",true],["invoice_number","Nomor invoice","text",true],["billing_period","Periode (YYYY-MM-DD)","date",true],["amount","Jumlah tagihan","number",true],["due_date","Jatuh tempo","date"]],table:"invoices",build:v=>({...v,amount:Number(v.amount),status:"unpaid"})},
+ payment:{title:"Catat pembayaran",fields:[["invoice_id","ID invoice (UUID)","text",true],["amount","Jumlah pembayaran","number",true],["payment_method","Metode pembayaran","text"],["reference_number","Nomor referensi","text"],["notes","Catatan","text"]],table:"payments",build:v=>({...v,amount:Number(v.amount),payment_date:new Date().toISOString()})},
+ ticket:{title:"Buat tiket gangguan",fields:[["customer_id","ID pelanggan (UUID)","text",true],["title","Judul gangguan","text",true],["category","Kategori","text"],["description","Deskripsi","text"]],table:"tickets",build:v=>({...v,status:"open"})},
+ job:{title:"Buat pekerjaan teknisi",fields:[["customer_id","ID pelanggan (UUID)","text"],["job_type","Jenis pekerjaan","text",true],["description","Deskripsi","text"],["scheduled_date","Tanggal jadwal","date"],["estimated_cost","Estimasi biaya","number"]],table:"field_jobs",build:v=>({...v,status:"pending",estimated_cost:v.estimated_cost?Number(v.estimated_cost):null})}
+};
+function openForm(type){currentForm=type;const f=forms[type];$("modalTitle").textContent=f.title;$("formFields").innerHTML=f.fields.map(([n,l,t,req])=>`<div class="formgroup"><label>${esc(l)}</label><input class="field" name="${n}" type="${t}" ${req?"required":""}></div>`).join("");$("modal").classList.add("open")}
+function closeForm(){$("modal").classList.remove("open")}
+$("dataForm").onsubmit=async e=>{e.preventDefault();const vals=Object.fromEntries(new FormData(e.target).entries());const f=forms[currentForm];const payload=f.build(vals);const {error}=await sb.from(f.table).insert(payload);if(error){fail("Menyimpan "+f.table,error);return}closeForm();toast("Data berhasil disimpan.");const reload={network:loadNetworks,package:loadPackages,customer:loadCustomers,router:loadRouters,invoice:loadInvoices,payment:loadPayments,ticket:loadTickets,job:loadJobs}[currentForm];await reload();await loadDashboard()};
+function initMap(){if(map)return;map=L.map("map").setView([-1.4748,124.8421],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);Promise.all([sb.from("customers").select("full_name,latitude,longitude").not("latitude","is",null),sb.from("geo_assets").select("asset_name,asset_type,latitude,longitude,address")]).then(([c,a])=>{if(!c.error)(c.data||[]).forEach(x=>L.marker([x.latitude,x.longitude]).addTo(map).bindPopup("Pelanggan: "+esc(x.full_name)));if(!a.error)(a.data||[]).forEach(x=>L.marker([x.latitude,x.longitude]).addTo(map).bindPopup(esc(x.asset_name)+" · "+esc(x.asset_type)))})}
+init();
+</script>
+</body></html>
