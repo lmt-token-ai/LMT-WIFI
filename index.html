@@ -243,10 +243,19 @@
             <span>Ingat saya di perangkat ini</span>
           </label>
 
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-cyan-400 to-emerald-500 btn-shimmer text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-[0.99]">
+          <button type="submit" id="login-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-cyan-400 to-emerald-500 btn-shimmer text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-[0.99]">
             <i data-lucide="log-in" class="w-4 h-4"></i> Masuk ke Dashboard
           </button>
         </form>
+
+        <div class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+          <span id="login-sb-status" class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-mono">
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span> Cek koneksi Supabase...
+          </span>
+          <button type="button" onclick="openSupabaseModal()" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/20 font-semibold transition flex items-center gap-1">
+            <i data-lucide="database" class="w-3.5 h-3.5"></i> Atur Supabase
+          </button>
+        </div>
       </div>
     </div>
 
@@ -806,8 +815,21 @@
       return user.user_metadata?.role || 'Teknisi Lapangan';
     }
 
+    function updateLoginSbStatus() {
+      const el = document.getElementById('login-sb-status');
+      if (!el) return;
+      const cfg = getSupabaseConfig();
+      if (cfg.url && cfg.key) {
+        el.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Supabase siap';
+      } else {
+        el.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span> Belum diatur';
+      }
+    }
+
     async function handleLogin(e) {
       e.preventDefault();
+      const btn = document.getElementById('login-submit-btn');
+      updateLoginSbStatus();
       const client = ensureSupabaseClient();
       if (!client) {
         openSupabaseModal();
@@ -817,25 +839,34 @@
       const email = document.getElementById('login-email').value.trim();
       const password = document.getElementById('login-password').value;
 
-      const { data, error } = await client.auth.signInWithPassword({ email, password });
-      if (error || !data?.user) {
-        showToast(error?.message || 'Login Supabase gagal.', 'error');
-        return;
-      }
+      const origText = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span>Memproses...</span>'; }
 
-      const role = await resolveUserRole(client, data.user);
-      if (role === 'Nonaktif') {
-        await client.auth.signOut();
-        showToast('Akun Anda sedang dinonaktifkan. Hubungi Admin NOC.', 'error');
-        return;
-      }
+      try {
+        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        if (error || !data?.user) {
+          showToast(error?.message || 'Login Supabase gagal. Periksa email/password & URL/Anon Key.', 'error');
+          return;
+        }
 
-      currentUserEmail = data.user.email || email;
-      currentUserRole = role;
-      activeView = /teknisi/i.test(role) ? 'gps_map' : 'overview';
-      showAppScreen(currentUserEmail);
-      await loadSupabaseTables(client);
-      showToast(`Login berhasil sebagai ${currentUserRole}.`);
+        const role = await resolveUserRole(client, data.user);
+        if (role === 'Nonaktif') {
+          await client.auth.signOut();
+          showToast('Akun Anda sedang dinonaktifkan. Hubungi Admin NOC.', 'error');
+          return;
+        }
+
+        currentUserEmail = data.user.email || email;
+        currentUserRole = role;
+        activeView = /teknisi/i.test(role) ? 'gps_map' : 'overview';
+        showAppScreen(currentUserEmail);
+        await loadSupabaseTables(client);
+        showToast(`Login berhasil sebagai ${currentUserRole}.`);
+      } catch (err) {
+        showToast(err?.message || 'Gagal terhubung ke server Supabase.', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = origText; if (window.lucide) lucide.createIcons(); }
+      }
     }
 
     async function handleForgotPassword(e) {
@@ -1445,7 +1476,7 @@
       );
     }
 
-    function saveRowModal(e) {
+    async function saveRowModal(e) {
       e.preventDefault();
       if (isTechRole() && TECH_READONLY_TABLES.includes(activeView)) {
         showToast('Akses ubah data pelanggan ditolak untuk Teknisi.', 'error');
@@ -1527,10 +1558,11 @@
     }
     function closeSupabaseModal() { document.getElementById('supabase-modal').classList.add('hidden'); }
     function saveSupabaseConfig() {
-      localStorage.setItem('lmt_sinyalku_supabase_cfg', JSON.stringify({
-        url: document.getElementById('sb-url').value.trim(),
-        key: document.getElementById('sb-key').value.trim()
-      }));
+      const url = document.getElementById('sb-url').value.trim().replace(/\/+$/, '');
+      const key = document.getElementById('sb-key').value.trim();
+      localStorage.setItem('lmt_sinyalku_supabase_cfg', JSON.stringify({ url, key }));
+      sbClient = null;
+      updateLoginSbStatus();
       closeSupabaseModal();
       showToast('Koneksi Supabase LMT-Sinyalku disimpan.');
     }
