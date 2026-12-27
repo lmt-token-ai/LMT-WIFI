@@ -22,11 +22,138 @@ main{min-width:0;padding:24px 30px 50px}.top{display:flex;align-items:center;jus
 .mobilehead{display:none}
 @media(max-width:1050px){.grid{grid-template-columns:repeat(2,1fr)}.quick{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:760px){.app{display:block}.side{position:fixed;left:-280px;width:260px;transition:.25s;box-shadow:var(--shadow)}.side.open{left:0}.mobilehead{display:inline-flex}.top{align-items:flex-start}main{padding:17px 14px 35px}.top h1{font-size:20px}.topright .pill{display:none}.hero{padding:21px}.grid{gap:9px}.stat{padding:13px}.stat strong{font-size:22px}.split{grid-template-columns:1fr}.quick{gap:8px}.quick button{padding:12px}}
+
+/* ===== LMT-SINYALKU MOTION DESIGN SYSTEM ===== */
+:root{
+ --bg:#050d1b;--panel:#0b1b31;--panel2:#102945;--line:#24415f;
+ --txt:#f1f7ff;--muted:#91a9c5;--cyan:#48e3ff;--blue:#648cff;
+ --green:#43e0ad;--orange:#ffc77c;--red:#ff718c;
+ --shadow:0 22px 70px #0008;
+ --ease:cubic-bezier(.2,.8,.2,1)
+}
+html{scroll-behavior:smooth}
+body{
+ background:
+  radial-gradient(ellipse at 15% 8%,#12466a66 0,transparent 34%),
+  radial-gradient(ellipse at 88% 22%,#35318a44 0,transparent 30%),
+  radial-gradient(ellipse at 55% 100%,#063c5266 0,transparent 42%),
+  linear-gradient(145deg,#040a16,#08172b 54%,#061225);
+ background-attachment:fixed;
+}
+body:before{
+ content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.22;
+ background-image:linear-gradient(#6fdfff0a 1px,transparent 1px),linear-gradient(90deg,#6fdfff0a 1px,transparent 1px);
+ background-size:42px 42px;
+ mask-image:linear-gradient(to bottom,black,transparent 88%);
+}
+#app, #login{position:relative;z-index:1}
+.side{
+ background:linear-gradient(180deg,#071426f5,#08172cf0 65%,#091b31f5);
+ box-shadow:14px 0 50px #0003;
+}
+.brand{position:relative}
+.logo{
+ position:relative;isolation:isolate;overflow:hidden;
+ background:linear-gradient(135deg,#54f0ff,#5c85ff 55%,#a16bff);
+ box-shadow:0 0 0 5px #50ddff10,0 0 32px #43d9ff55;
+ animation:logoBreathe 4s ease-in-out infinite;
+}
+.logo:after{
+ content:"";position:absolute;inset:-60% -100%;
+ background:linear-gradient(90deg,transparent,#ffffff99,transparent);
+ transform:rotate(25deg);animation:logoShine 5s ease-in-out infinite;
+}
+@keyframes logoBreathe{0%,100%{filter:saturate(1);box-shadow:0 0 0 5px #50ddff10,0 0 26px #43d9ff44}50%{filter:saturate(1.4);box-shadow:0 0 0 9px #50ddff0c,0 0 42px #43d9ff77}}
+@keyframes logoShine{0%,55%{transform:translateX(-80%) rotate(25deg)}85%,100%{transform:translateX(80%) rotate(25deg)}}
+.nav{position:relative;overflow:hidden;transition:background .3s var(--ease),transform .3s var(--ease),border-color .3s}
+.nav:after{content:"";position:absolute;left:0;top:15%;height:70%;width:2px;background:var(--cyan);transform:scaleY(0);transition:.25s}
+.nav:hover:after,.nav.active:after{transform:scaleY(1)}
+.nav:hover,.nav.active{box-shadow:inset 0 0 25px #35cfff12,0 8px 28px #0003}
+main{animation:mainEnter .65s var(--ease) both}
+@keyframes mainEnter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.top{position:relative}
+.top h1{background:linear-gradient(90deg,#f2f8ff,#8eeaff 55%,#c4b6ff);background-size:180% auto;color:transparent;background-clip:text;-webkit-background-clip:text;animation:titleFlow 8s linear infinite}
+@keyframes titleFlow{to{background-position:180% center}}
+.hero{
+ isolation:isolate;
+ background:linear-gradient(115deg,#0d3553ed,#122b50e8 52%,#28265be8);
+ border-color:#3b86aa88;
+ box-shadow:0 24px 70px #02091688,inset 0 1px #ffffff14;
+}
+.hero:before,.hero:after{pointer-events:none;filter:drop-shadow(0 0 14px #4adfff22)}
+.hero:before{border-color:#65eaff44;animation:orbit 20s linear infinite,ringPulse 5s ease-in-out infinite}
+.hero:after{border-color:#8b8aff33;animation:orbit 30s linear infinite reverse}
+.hero h2{letter-spacing:-1px;text-shadow:0 5px 30px #02091677}
+.hero .tag{display:inline-flex;align-items:center;gap:8px}
+.hero .tag:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 14px var(--green);animation:blink 1.6s infinite}
+@keyframes ringPulse{50%{opacity:.45;transform:scale(1.04)}}
+@keyframes blink{50%{opacity:.35;transform:scale(.7)}}
+.stat,.panel,.quick button,.loginbox,.modal{
+ backdrop-filter:blur(16px);
+}
+.stat{
+ position:relative;overflow:hidden;
+ background:linear-gradient(145deg,#112c48dd,#0a1b30ee);
+ box-shadow:0 14px 38px #0004,inset 0 1px #ffffff0b;
+ animation:cardRise .7s var(--ease) both,float 7s ease-in-out infinite;
+}
+.stat:before{
+ content:"";position:absolute;inset:0 auto 0 -120%;width:70%;
+ background:linear-gradient(90deg,transparent,#ffffff0c,transparent);
+ transform:skewX(-18deg);animation:cardSweep 8s ease-in-out infinite;
+}
+.stat:nth-child(2){animation-delay:.12s,.6s}.stat:nth-child(3){animation-delay:.24s,1.2s}.stat:nth-child(4){animation-delay:.36s,1.8s}
+@keyframes cardRise{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes cardSweep{0%,65%{left:-120%}100%{left:160%}}
+.stat strong{font-variant-numeric:tabular-nums;text-shadow:0 0 22px #4adfff22}
+.stat:hover{transform:translateY(-7px) scale(1.015);box-shadow:0 22px 48px #0006,0 0 0 1px #54dcff44}
+.panel{box-shadow:0 16px 45px #0004,inset 0 1px #ffffff0a;transition:border-color .3s,transform .3s}
+.panel:hover{border-color:#3b769c}
+.quick button{position:relative;overflow:hidden;background:linear-gradient(145deg,#123252,#0b2038)}
+.quick button:before{content:"";position:absolute;width:120px;height:120px;border-radius:50%;right:-70px;top:-80px;background:#4bdfff1c;transition:.4s}
+.quick button:hover:before{transform:scale(2.2)}
+.quick button:hover{box-shadow:0 12px 28px #0004,0 0 0 1px #43d9ff44}
+.btn{position:relative;overflow:hidden;box-shadow:0 5px 16px #0002}
+.btn:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent,#ffffff26,transparent);transform:translateX(-130%);transition:transform .65s}
+.btn:hover:after{transform:translateX(130%)}
+.btn.primary{box-shadow:0 8px 24px #3bbfe944}
+.field{transition:border-color .25s,box-shadow .25s,background .25s}
+.field:focus{background:#0a2037}
+.tablewrap{box-shadow:inset 0 0 22px #0002}
+tbody tr{transition:background .2s,transform .2s}
+tbody tr:hover{transform:translateX(2px)}
+.badge{backdrop-filter:blur(8px)}
+.login{background:radial-gradient(ellipse at 50% 20%,#164a6a66,transparent 48%)}
+.loginbox{position:relative;overflow:hidden;border-color:#3d6b91;background:linear-gradient(145deg,#102b48eF,#09192ceF);box-shadow:0 28px 90px #0009,inset 0 1px #ffffff14;animation:loginPop .8s var(--ease) both}
+.loginbox:before{content:"";position:absolute;left:-40%;top:-65%;width:180%;height:130px;background:linear-gradient(90deg,transparent,#6ceaff13,transparent);transform:rotate(-18deg);animation:loginBeam 9s linear infinite}
+@keyframes loginPop{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes loginBeam{to{top:140%;left:50%}}
+.loginbox>*{position:relative;z-index:1}
+.modalback{animation:fadeIn .2s ease both}
+.modal{animation:modalPop .25s var(--ease) both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes modalPop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.toast{animation:toastIn .3s var(--ease) both}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+#map{filter:saturate(.9) contrast(1.04)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0e2741;color:#edf7ff}
+.leaflet-popup-content{color:#edf7ff}
+.leaflet-control-zoom a{background:#102945!important;color:#eaf4ff!important;border-color:#355675!important}
+@media(max-width:760px){
+ .side{backdrop-filter:blur(22px)}
+ .hero:after{right:-180px}
+ .top h1{background-size:150% auto}
+ .stat{animation:cardRise .7s var(--ease) both}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
+}
+
 </style></head>
 <body>
 <div id="login" class="login">
  <div class="loginbox">
-  <div class="logo">NX</div><div class="tag" style="color:var(--cyan);font-size:10px;letter-spacing:2px;font-weight:800;margin-top:18px">NETWORK EXPERIENCE PLATFORM</div>
+  <div class="logo">LS</div><div class="tag" style="color:var(--cyan);font-size:10px;letter-spacing:2px;font-weight:800;margin-top:18px">NETWORK EXPERIENCE PLATFORM</div>
   <h1>SELAMAT DATANG DI LMT-SINYALKU</h1><p>Portal operasional LMT-SINYALKU untuk pelanggan, billing, teknisi, infrastruktur, dan monitoring jaringan.</p>
   <form id="loginForm"><label>Email akun</label><input class="field" id="email" type="email" autocomplete="username" required placeholder="nama@email.com"><label>Kata sandi</label><input class="field" id="password" type="password" autocomplete="current-password" required placeholder="Masukkan kata sandi"><button class="btn primary" type="submit">MASUK KE LMT-SINYALKU</button></form>
   <div style="display:flex;justify-content:space-between;gap:10px;margin-top:13px"><button type="button" class="btn ghost" id="forgotBtn">Lupa kata sandi?</button><button type="button" class="btn ghost" id="newPassBtn">Buat kata sandi baru</button></div>
@@ -36,7 +163,7 @@ main{min-width:0;padding:24px 30px 50px}.top{display:flex;align-items:center;jus
 </div>
 <div id="app" class="app hidden">
 <aside class="side" id="side">
- <div class="brand"><div class="logo">NX</div><div><b>LMT-SINYALKU</b><small>LMT-SINYALKU</small></div></div>
+ <div class="brand"><div class="logo">LS</div><div><b>LMT-SINYALKU</b><small>LMT-SINYALKU</small></div></div>
  <div class="navlabel">RINGKASAN</div>
  <button class="nav active" data-page="home"><span class="ico">◈</span> Ikhtisar Utama</button>
  <div class="navlabel">PELANGGAN & LAYANAN</div>
@@ -46,8 +173,8 @@ main{min-width:0;padding:24px 30px 50px}.top{display:flex;align-items:center;jus
  <button class="nav" data-table="geo_assets"><span class="ico">⌖</span> Peta Infrastruktur</button>
  <div class="navlabel">BILLING & KEUANGAN</div>
  <button class="nav" data-table="invoices"><span class="ico">▤</span> Pusat Tagihan</button>
- <button class="nav" data-table="payments"><span class="ico">⇄</span> Transaksi Pembayaran</button>
- <button class="nav" data-table="payment_settings"><span class="ico">▣</span> Kanal Pembayaran</button>
+ <button class="nav" data-table="payments"><span class="ico">⇄</span> Verifikasi Pembayaran</button>
+ <button class="nav" data-table="payment_settings"><span class="ico">▣</span> Pengaturan Pembayaran</button>
  <div class="navlabel">OPERASIONAL LAPANGAN</div>
  <button class="nav" data-table="field_jobs"><span class="ico">⚒</span> Tugas Teknisi</button>
  <button class="nav" data-table="tickets"><span class="ico">◷</span> Pusat Gangguan</button>
@@ -66,9 +193,9 @@ main{min-width:0;padding:24px 30px 50px}.top{display:flex;align-items:center;jus
  <div class="sidefoot">● <b style="color:#7fe5bd">SISTEM SIAP</b><br>Supabase • MikroTik • OpenStreetMap<br><span id="sideUser">Belum masuk</span></div>
 </aside>
 <main>
- <header class="top"><div><button class="btn ghost mobilehead" id="menuBtn">☰</button><div class="crumb">LMT-SINYALKU / <span id="crumb">Ringkasan</span></div><h1 id="pageTitle">Ikhtisar Utama</h1></div><div class="topright"><span class="pill"><i class="dot"></i><span id="dbStatus">Memeriksa koneksi</span></span><div class="avatar" id="avatar">N</div><button class="btn ghost" id="logout">Keluar</button></div></header>
+ <header class="top"><div><button class="btn ghost mobilehead" id="menuBtn">☰</button><div class="crumb">LMT-SINYALKU / <span id="crumb">Ringkasan</span></div><h1 id="pageTitle">Ikhtisar Utama</h1></div><div class="topright"><span class="pill"><i class="dot"></i><span id="dbStatus">Memeriksa koneksi</span></span><span class="pill" id="liveClock">Waktu lokal</span><div class="avatar" id="avatar">N</div><button class="btn ghost" id="logout">Keluar</button></div></header>
  <section id="home">
-  <div class="hero"><div class="tag">SMART ISP MANAGEMENT • 2026</div><h2>Satu pusat kendali untuk seluruh jaringan Anda.</h2><p>Kelola pelanggan, layanan internet, tagihan, pembayaran, teknisi, aset geografis, serta aktivitas MikroTik dalam satu ruang kerja terpadu.</p><div class="hero-actions"><button class="btn primary" id="refresh">↻ Sinkronkan Data</button><button class="btn ghost" data-go="customers">＋ Kelola Pelanggan</button></div></div>
+  <div class="hero"><div class="tag">SMART ISP MANAGEMENT • LMT-SINYALKU</div><h2>Satu pusat kendali untuk seluruh jaringan Anda.</h2><p>Kelola pelanggan, layanan internet, tagihan, verifikasi pembayaran manual, teknisi, aset geografis, serta aktivitas MikroTik dalam satu ruang kerja terpadu.</p><div class="hero-actions"><button class="btn primary" id="refresh">↻ Sinkronkan Data</button><button class="btn ghost" data-go="customers">＋ Kelola Pelanggan</button></div></div>
   <div class="grid">
    <div class="stat"><div class="stat-top">Total Pelanggan <span class="stat-icon">♙</span></div><strong id="sCustomers">—</strong><small>Data pelanggan terdaftar</small></div>
    <div class="stat"><div class="stat-top">Paket Internet <span class="stat-icon">◉</span></div><strong id="sPackages">—</strong><small>Produk layanan tersedia</small></div>
@@ -101,7 +228,7 @@ main{min-width:0;padding:24px 30px 50px}.top{display:flex;align-items:center;jus
 const SUPABASE_URL="https://ikirycczadvbjibnlvdw.supabase.co";
 const SUPABASE_KEY="sb_publishable_IQGvpWuEoo3SnOPmiacMyQ_GQI4jkkM";
 const TABLES={
- customers:"Manajemen Pelanggan",field_jobs:"Tugas Teknisi",geo_assets:"Peta Infrastruktur",invoices:"Pusat Tagihan",mikrotik_monitor:"Monitor Jaringan",networks:"Infrastruktur Jaringan",packages:"Paket Internet",payment_settings:"Kanal Pembayaran",payments:"Transaksi Pembayaran",profiles:"Pengguna & Hak Akses",router_commands:"Antrean Perintah",router_connectors:"Konektor Router",router_events:"Aktivitas Router",router_metrics:"Statistik Router",router_sessions:"Sesi Koneksi",routers:"Manajemen Router",tickets:"Pusat Gangguan"
+ customers:"Manajemen Pelanggan",field_jobs:"Tugas Teknisi",geo_assets:"Peta Infrastruktur",invoices:"Pusat Tagihan",mikrotik_monitor:"Monitor Jaringan",networks:"Infrastruktur Jaringan",packages:"Paket Internet",payment_settings:"Kanal Pembayaran",payments:"Verifikasi Pembayaran",profiles:"Pengguna & Hak Akses",router_commands:"Antrean Perintah",router_connectors:"Konektor Router",router_events:"Aktivitas Router",router_metrics:"Statistik Router",router_sessions:"Sesi Koneksi",routers:"Manajemen Router",tickets:"Pusat Gangguan"
 };
 const $=id=>document.getElementById(id), db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let user=null,profile=null,currentTable=null,rows=[],editRow=null,map=null,mapLayer=null,mapItems=[],isTechnician=false,recoveryMode=false;
@@ -128,4 +255,7 @@ async function addGeoPoint(lat=null,lng=null){if(isTechnician){if(!navigator.geo
 $("loginForm").addEventListener("submit",signIn);$("forgotBtn").onclick=showResetBox;$("newPassBtn").onclick=showResetBox;$("sendReset").onclick=sendPasswordReset;$("saveNewPassword").onclick=updatePassword;$("gpsBtn").onclick=()=>{if(isTechnician){addGeoPoint();return}if(!navigator.geolocation){toast("GPS tidak tersedia.");return}navigator.geolocation.getCurrentPosition(pos=>{map.setView([pos.coords.latitude,pos.coords.longitude],17);L.circleMarker([pos.coords.latitude,pos.coords.longitude],{radius:9,color:"#43d9ff"}).addTo(map).bindPopup("Lokasi perangkat Anda").openPopup()},e=>toast("Tidak dapat mengambil GPS: "+e.message),{enableHighAccuracy:true,timeout:15000})};$("addMapPoint").onclick=()=>addGeoPoint();$("mapSearch").oninput=renderMapItems;document.querySelectorAll("[data-layer]").forEach(c=>c.onchange=renderMapItems);$("logout").onclick=async()=>{await db.auth.signOut();location.reload()};$("menuBtn").onclick=()=>$("side").classList.toggle("open");$("refresh").onclick=loadDashboard;$("reloadTable").onclick=()=>loadTable(currentTable);$("search").oninput=renderRows;$("addRow").onclick=()=>openEditor(null);$("saveModal").onclick=saveEditor;$("cancelModal").onclick=()=>$("modal").classList.add("hidden");$("mapReload").onclick=loadMap;
 document.querySelectorAll("[data-table]").forEach(b=>b.onclick=()=>loadTable(b.dataset.table));document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>activate(b.dataset.page,b.textContent.trim()));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>loadTable(b.dataset.go));
 db.auth.getSession().then(({data})=>{if(data.session)start(data.session.user);else setStatus("Belum masuk",false)});db.auth.onAuthStateChange((event,session)=>{if(event==="SIGNED_OUT")location.reload();if(event==="PASSWORD_RECOVERY"){recoveryMode=true;$("resetBox").classList.remove("hidden");$("resetMsg").textContent="Tautan valid. Masukkan kata sandi baru.";}});if(location.hash.includes("type=recovery")){$("resetBox").classList.remove("hidden");$("resetMsg").textContent="Tautan pemulihan terdeteksi. Masukkan kata sandi baru setelah sesi dipulihkan."}
-</script></body></html>
+</script><script>
+(()=>{const el=document.getElementById('liveClock');if(!el)return;const tick=()=>{el.textContent=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date())};tick();setInterval(tick,1000)})();
+</script>
+</body></html>
