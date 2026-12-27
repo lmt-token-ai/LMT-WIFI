@@ -31,6 +31,7 @@
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Leaflet.js (OpenStreetMap GPS) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -209,7 +210,7 @@
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Portal Autentikasi NOC
           </span>
           <h1 class="text-2xl font-extrabold tracking-tight">Masuk ke LMT-Sinyalku</h1>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Kelola 17 tabel jaringan, Peta GPS Bone Bolango &amp; konfigurasi pembayaran.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Masuk menggunakan akun Supabase Auth asli (Admin, NOC, atau Teknisi).</p>
         </div>
 
         <form onsubmit="handleLogin(event)" class="space-y-4">
@@ -246,22 +247,6 @@
             <i data-lucide="log-in" class="w-4 h-4"></i> Masuk ke Dashboard
           </button>
         </form>
-
-        <!-- Akun Demo & Reset -->
-        <div class="mt-5 p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <div class="text-[11px] leading-snug">
-            <p class="font-semibold text-slate-700 dark:text-slate-200">Akun Demo Default</p>
-            <p class="font-mono text-slate-500 dark:text-slate-400">admin@lmtsinyalku.id / admin123</p>
-          </div>
-          <button type="button" onclick="fillDemoLogin()" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-semibold hover:bg-emerald-500/25 transition shrink-0">
-            Isi Demo
-          </button>
-        </div>
-        <div class="mt-3 text-center">
-          <button type="button" onclick="resetDemoAccount()" class="text-[11px] text-slate-400 hover:text-amber-500 underline transition">
-            Reset Data Demo
-          </button>
-        </div>
       </div>
     </div>
 
@@ -277,7 +262,7 @@
         </div>
 
         <h1 class="text-2xl font-extrabold tracking-tight">Lupa Password?</h1>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-6">Masukkan email akun <strong>LMT-Sinyalku</strong> Anda untuk mendapatkan kode verifikasi 6 digit.</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-6">Masukkan email akun <strong>LMT-Sinyalku</strong> yang terdaftar di Supabase Auth untuk menerima tautan reset password.</p>
 
         <form onsubmit="handleForgotPassword(event)" class="space-y-4">
           <div>
@@ -632,6 +617,57 @@
 
     const GPS_ENABLED_TABLES = ['geo_assets', 'customers', 'routers', 'field_jobs'];
 
+    // RBAC Teknisi (6 fitur terbatas: lokasi pelanggan, peta infrastruktur, navigasi teknisi, area jangkauan, gps teknisi, foto & koordinat pemasangan)
+    const TECH_ALLOWED_VIEWS = ['gps_map', 'field_jobs', 'customers'];
+    const TECH_ALLOWED_MAP_FILTERS = ['pelanggan', 'infrastruktur', 'coverage', 'teknisi', 'pemasangan'];
+    const TECH_READONLY_TABLES = ['customers'];
+
+    let sbClient = null;
+    let currentUserRole = 'Super Admin';
+    let currentUserEmail = '';
+
+    function getSupabaseConfig() {
+      try {
+        return JSON.parse(localStorage.getItem('lmt_sinyalku_supabase_cfg') || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function ensureSupabaseClient() {
+      const cfg = getSupabaseConfig();
+      if (!cfg.url || !cfg.key || !window.supabase || typeof window.supabase.createClient !== 'function') {
+        return null;
+      }
+      if (!sbClient || sbClient.__cfgKey !== `${cfg.url}::${cfg.key}`) {
+        sbClient = window.supabase.createClient(cfg.url, cfg.key);
+        sbClient.__cfgKey = `${cfg.url}::${cfg.key}`;
+      }
+      return sbClient;
+    }
+
+    function getCurrentRole() {
+      return currentUserRole || 'Super Admin';
+    }
+
+    function isTechRole() {
+      return /teknisi/i.test(getCurrentRole());
+    }
+
+    function getVisibleTableGroups() {
+      if (!isTechRole()) return TABLE_GROUPS;
+      return [
+        {
+          label: 'Portal Teknisi (6 Fitur)',
+          items: [
+            { id: 'gps_map', name: 'Peta & Navigasi GPS', icon: 'map-pinned', desc: 'Lokasi pelanggan, infrastruktur, navigasi, jangkauan, GPS teknisi & foto pasang' },
+            { id: 'field_jobs', name: 'Foto & Koordinat Pasang', icon: 'wrench', desc: 'Input & riwayat pemasangan lapangan' },
+            { id: 'customers', name: 'Lokasi Pelanggan', icon: 'users', desc: 'Daftar titik koordinat pelanggan (read-only)' }
+          ]
+        }
+      ];
+    }
+
     const TABLE_SCHEMAS = {
       customers: ['id', 'nama', 'pppoe_user', 'paket', 'wilayah', 'status', 'lat', 'lng'],
       field_jobs: ['id', 'judul_tugas', 'teknisi', 'lokasi', 'prioritas', 'status', 'lat', 'lng', 'odp_code', 'rx_power_dbm', 'install_photo_url'],
@@ -653,109 +689,19 @@
     };
 
     const DEFAULT_PAYMENT_CONFIG = {
-      dana: {
-        active: true,
-        phone: '0852-9988-7766',
-        owner: 'LMT-Sinyalku Gorontalo',
-        adminFee: '0',
-        minAmount: '10000'
-      },
-      mandiri: {
-        active: true,
-        accountNumber: '150-00-2394812-3',
-        holderName: 'LMT-Sinyalku Gorontalo',
-        branch: 'KCP Gorontalo Suwawa',
-        bankCode: '008',
-        uniqueCode: true
-      },
-      qris: {
-        active: true,
-        nmid: 'ID2026000918231',
-        merchantName: 'LMT-Sinyalku',
-        imageUrl: 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=ID.CO.QRIS.WWW.011893600002026000918231',
-        instructions: 'Scan menggunakan DANA, OVO, GoPay, ShopeePay, atau Mobile Banking.'
-      }
+      dana: { active: true, phone: '0852-9988-7766', owner: 'LMT-Sinyalku Gorontalo', adminFee: '0', minAmount: '10000' },
+      mandiri: { active: true, accountNumber: '150-00-2394812-3', holderName: 'LMT-Sinyalku Gorontalo', branch: 'KCP Gorontalo Suwawa', bankCode: '008', uniqueCode: true },
+      qris: { active: true, nmid: 'ID2026000918231', merchantName: 'LMT-Sinyalku', imageUrl: 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=ID.CO.QRIS.WWW.011893600002026000918231', instructions: 'Scan menggunakan DANA, OVO, GoPay, ShopeePay, atau Mobile Banking.' }
     };
 
     const INITIAL_DATA = {
-      customers: [
-        { id: 'SUB-001', nama: 'Budi Santoso', pppoe_user: 'budi_suwawa', paket: 'Home 30M', wilayah: 'Suwawa', status: 'Aktif', lat: '-0.5482', lng: '123.1401' },
-        { id: 'SUB-002', nama: 'Siti Rahmawati', pppoe_user: 'siti_kabila', paket: 'Family 50M', wilayah: 'Kabila', status: 'Aktif', lat: '-0.5458', lng: '123.1052' },
-        { id: 'SUB-003', nama: 'Hendra Wijaya', pppoe_user: 'hendra_kota', paket: 'Bisnis 100M', wilayah: 'Kota Tengah', status: 'Isolir', lat: '-0.5419', lng: '123.0631' },
-        { id: 'SUB-004', nama: 'Rina Marlina', pppoe_user: 'rina_tapa', paket: 'Home 20M', wilayah: 'Tapa', status: 'Aktif', lat: '-0.5985', lng: '123.0954' }
-      ],
-      field_jobs: [
-        { id: 'DSP-01', judul_tugas: 'PSB Baru Rumah Pak Dedi', teknisi: 'Arif Pratama', lokasi: 'Suwawa Selatan', prioritas: 'Tinggi', status: 'Proses', lat: '-0.5378', lng: '123.1325', odp_code: 'ODP-SWW-01', rx_power_dbm: '-18.4', install_photo_url: '' },
-        { id: 'DSP-02', judul_tugas: 'Perbaikan Redaman ODP-KBL-02', teknisi: 'Fajar Hidayat', lokasi: 'Kabila Bone', prioritas: 'Darurat', status: 'Menunggu', lat: '-0.5142', lng: '123.1128', odp_code: 'ODC-KBL-01', rx_power_dbm: '-22.1', install_photo_url: '' }
-      ],
-      geo_assets: [
-        { id: 'AST-01', kode_aset: 'ODP-SWW-01', tipe: 'ODP', kapasitas_port: '16', terpakai: '12', status: 'Aktif', lat: '-0.5504', lng: '123.1368', coverage_radius_m: '320' },
-        { id: 'AST-02', kode_aset: 'ODC-KBL-01', tipe: 'ODC', kapasitas_port: '64', terpakai: '41', status: 'Aktif', lat: '-0.5435', lng: '123.1005', coverage_radius_m: '500' },
-        { id: 'AST-03', kode_aset: 'ODP-GTO-04', tipe: 'ODP', kapasitas_port: '8', terpakai: '8', status: 'Penuh', lat: '-0.5401', lng: '123.0684', coverage_radius_m: '260' }
-      ],
-      invoices: [
-        { id: 'INV-101', invoice_no: 'INV/2026/12/001', subscriber: 'Budi Santoso', periode: 'Desember 2026', nominal: 'Rp 250.000', jatuh_tempo: '2026-12-20', status: 'Lunas' },
-        { id: 'INV-102', invoice_no: 'INV/2026/12/002', subscriber: 'Siti Rahmawati', periode: 'Desember 2026', nominal: 'Rp 350.000', jatuh_tempo: '2026-12-25', status: 'Lunas' },
-        { id: 'INV-103', invoice_no: 'INV/2026/12/003', subscriber: 'Hendra Wijaya', periode: 'Desember 2026', nominal: 'Rp 650.000', jatuh_tempo: '2026-12-15', status: 'Belum Bayar' }
-      ],
-      mikrotik_monitor: [
-        { id: 'MON-01', router: 'CCR-CORE-BONBOL', cpu_load: '18%', memory_usage: '42%', uptime: '48d 12h 15m', rx_mbps: '842', tx_mbps: '215' },
-        { id: 'MON-02', router: 'RB4011-KABILA', cpu_load: '31%', memory_usage: '56%', uptime: '22d 04h 50m', rx_mbps: '410', tx_mbps: '112' }
-      ],
-      networks: [
-        { id: 'NET-01', nama_segmen: 'VLAN-100-PPPOE-SWW', vlan_id: '100', cidr_subnet: '10.100.0.0/22', gateway: '10.100.0.1', dns: '1.1.1.1, 8.8.8.8', status: 'Aktif' },
-        { id: 'NET-02', nama_segmen: 'VLAN-200-HOTSPOT', vlan_id: '200', cidr_subnet: '172.16.20.0/22', gateway: '172.16.20.1', dns: '8.8.8.8', status: 'Aktif' }
-      ],
-      packages: [
-        { id: 'PKG-01', nama_profil: 'Home 20M', rate_limit: '20M/20M', harga_bulanan: 'Rp 175.000', kuota: 'Unlimited', status: 'Aktif' },
-        { id: 'PKG-02', nama_profil: 'Home 30M', rate_limit: '30M/30M', harga_bulanan: 'Rp 250.000', kuota: 'Unlimited', status: 'Aktif' },
-        { id: 'PKG-03', nama_profil: 'Family 50M', rate_limit: '50M/50M', harga_bulanan: 'Rp 350.000', kuota: 'Unlimited', status: 'Aktif' },
-        { id: 'PKG-04', nama_profil: 'Bisnis 100M', rate_limit: '100M/100M', harga_bulanan: 'Rp 650.000', kuota: 'Unlimited', status: 'Aktif' }
-      ],
-      payment_settings: [
-        { id: 'PAYSET-DANA', kanal: 'E-Wallet DANA', nomor_akun: '0852-9988-7766', nama_pemilik: 'LMT-Sinyalku Gorontalo', info_tambahan: 'Admin Rp 0 • Min Rp 10.000', status: 'Aktif' },
-        { id: 'PAYSET-MANDIRI', kanal: 'Transfer Bank Mandiri', nomor_akun: '150-00-2394812-3', nama_pemilik: 'LMT-Sinyalku Gorontalo', info_tambahan: 'Kode 008 • KCP Gorontalo Suwawa', status: 'Aktif' },
-        { id: 'PAYSET-QRIS', kanal: 'QRIS All Payment', nomor_akun: 'ID2026000918231', nama_pemilik: 'LMT-Sinyalku', info_tambahan: 'All E-Wallet & Mobile Banking', status: 'Aktif' }
-      ],
-      payments: [
-        { id: 'PAY-01', ref_no: 'TRX-882910', invoice_no: 'INV/2026/12/001', subscriber: 'Budi Santoso', metode: 'QRIS', nominal: 'Rp 250.000', tanggal: '2026-12-18 09:14' },
-        { id: 'PAY-02', ref_no: 'TRX-882945', invoice_no: 'INV/2026/12/002', subscriber: 'Siti Rahmawati', metode: 'Bank Mandiri', nominal: 'Rp 350.000', tanggal: '2026-12-21 14:32' },
-        { id: 'PAY-03', ref_no: 'TRX-883012', invoice_no: 'INV/2026/12/004', subscriber: 'Rina Marlina', metode: 'DANA', nominal: 'Rp 175.000', tanggal: '2026-12-23 11:05' }
-      ],
-      profiles: [
-        { id: 'USR-01', nama: 'Admin Utama LMT-Sinyalku', email: 'admin@lmtsinyalku.id', role: 'Super Admin', divisi: 'Core Network', status: 'Aktif' },
-        { id: 'USR-02', nama: 'Arif Pratama', email: 'arif@lmtsinyalku.id', role: 'Teknisi Lapangan', divisi: 'Field Ops', status: 'Aktif' }
-      ],
-      router_commands: [
-        { id: 'CMD-01', router: 'CCR-CORE-BONBOL', perintah_cli: '/ppp/active/print count-only', dieksekusi_oleh: 'admin@lmtsinyalku.id', waktu: '2026-12-27 14:55', status: 'Selesai' }
-      ],
-      router_connectors: [
-        { id: 'CON-01', nama_bridge: 'WG-CORE-BONBOL', tipe_tunnel: 'WireGuard', endpoint: '103.145.22.10', port_api: '8728', status: 'Aktif' }
-      ],
-      router_events: [
-        { id: 'EVT-01', router: 'CCR-CORE-BONBOL', severity: 'INFO', pesan_syslog: 'PPPoE user budi_suwawa logged in', timestamp: '2026-12-27 14:40:12' },
-        { id: 'EVT-02', router: 'RB4011-KABILA', severity: 'WARNING', pesan_syslog: 'High RX optical power on sfp-sfpplus1', timestamp: '2026-12-27 14:58:05' }
-      ],
-      router_metrics: [
-        { id: 'MTR-01', router: 'CCR-CORE-BONBOL', interface: 'sfp-uplink-1', rx_avg_mbps: '812', tx_avg_mbps: '198', packet_loss: '0.0%', waktu: '15:00' }
-      ],
-      router_sessions: [
-        { id: 'SES-01', username: 'budi_suwawa', service: 'PPPoE', ip_address: '10.100.1.14', mac_address: 'D4:CA:6D:11:22:33', uptime: '5d 02:11:09', router: 'RB3011-SUWAWA' },
-        { id: 'SES-02', username: 'siti_kabila', service: 'PPPoE', ip_address: '10.100.2.88', mac_address: '64:D1:54:AA:BB:CC', uptime: '12d 09:44:21', router: 'RB4011-KABILA' }
-      ],
-      routers: [
-        { id: 'RTR-01', hostname: 'CCR-CORE-BONBOL', model: 'CCR2004-1G-12S+2XS', ip_mgmt: '192.168.99.1', pop_lokasi: 'POP Utama Suwawa', status: 'Aktif', lat: '-0.5495', lng: '123.1385' },
-        { id: 'RTR-02', hostname: 'RB4011-KABILA', model: 'RB4011iGS+RM', ip_mgmt: '192.168.99.2', pop_lokasi: 'POP Kabila', status: 'Aktif', lat: '-0.5446', lng: '123.1021' },
-        { id: 'RTR-03', hostname: 'RB3011-GORONTALO', model: 'RB3011UiAS-RM', ip_mgmt: '192.168.99.3', pop_lokasi: 'POP Kota Tengah', status: 'Aktif', lat: '-0.5425', lng: '123.0652' }
-      ],
-      tickets: [
-        { id: 'TKT-01', ticket_no: 'HD-2026-089', subscriber: 'Hendra Wijaya', kategori: 'LOS Merah', prioritas: 'Tinggi', teknisi: 'Fajar Hidayat', status: 'Proses' },
-        { id: 'TKT-02', ticket_no: 'HD-2026-090', subscriber: 'Rina Marlina', kategori: 'Lambat / Ping Tinggi', prioritas: 'Sedang', teknisi: 'Arif Pratama', status: 'Menunggu' }
-      ]
+      customers: [], field_jobs: [], geo_assets: [], invoices: [], mikrotik_monitor: [],
+      networks: [], packages: [], payment_settings: [], payments: [], profiles: [],
+      router_commands: [], router_connectors: [], router_events: [], router_metrics: [],
+      router_sessions: [], routers: [], tickets: []
     };
 
-    // STATE & STORAGE
-    let tablesData = loadData();
+    let tablesData = JSON.parse(JSON.stringify(INITIAL_DATA));
     let paymentConfig = loadPaymentConfig();
     let activeView = 'overview';
     let tableSearchQuery = '';
@@ -763,73 +709,13 @@
     let pendingDelete = null;
     let trafficChart = null;
 
-    // GPS STATE (Singleton Guard + Proper Null Check)
     let gpsMap = null;
     let gpsLayers = null;
     let techWatchId = null;
     let techLiveActive = false;
     let techCurrentCoords = null;
     let installPhotoDraft = '';
-    let activeMapFilters = {
-      pelanggan: true,
-      infrastruktur: true,
-      coverage: true,
-      teknisi: true,
-      pemasangan: true
-    };
-
-    let currentResetCode = '';
-    let pendingResetEmail = '';
-
-    function initAuth() {
-      try {
-        const raw = localStorage.getItem('lmt_sinyalku_users');
-        if (!raw) {
-          localStorage.setItem('lmt_sinyalku_users', JSON.stringify([{ email: 'admin@lmtsinyalku.id', password: 'admin123' }]));
-          return;
-        }
-        const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed) || parsed.length === 0 || !parsed[0].email || !parsed[0].password) {
-          localStorage.setItem('lmt_sinyalku_users', JSON.stringify([{ email: 'admin@lmtsinyalku.id', password: 'admin123' }]));
-        }
-      } catch (e) {
-        localStorage.setItem('lmt_sinyalku_users', JSON.stringify([{ email: 'admin@lmtsinyalku.id', password: 'admin123' }]));
-      }
-    }
-
-    function getAuthAccount() {
-      initAuth();
-      try {
-        const users = JSON.parse(localStorage.getItem('lmt_sinyalku_users') || '[]');
-        if (Array.isArray(users) && users.length > 0) return users[0];
-      } catch (e) {}
-      return { email: 'admin@lmtsinyalku.id', password: 'admin123' };
-    }
-
-    function saveAuthAccount(email, password) {
-      localStorage.setItem('lmt_sinyalku_users', JSON.stringify([{ email, password }]));
-    }
-
-    function resetDemoAccount() {
-      localStorage.setItem('lmt_sinyalku_users', JSON.stringify([{ email: 'admin@lmtsinyalku.id', password: 'admin123' }]));
-      const emailEl = document.getElementById('login-email');
-      const passEl = document.getElementById('login-password');
-      if (emailEl) emailEl.value = 'admin@lmtsinyalku.id';
-      if (passEl) passEl.value = 'admin123';
-      showToast('Akun demo direset ke admin@lmtsinyalku.id / admin123', 'success');
-    }
-
-    function loadData() {
-      try {
-        const saved = localStorage.getItem('lmt_sinyalku_data');
-        if (saved) return JSON.parse(saved);
-      } catch (e) {}
-      return JSON.parse(JSON.stringify(INITIAL_DATA));
-    }
-
-    function persistData() {
-      try { localStorage.setItem('lmt_sinyalku_data', JSON.stringify(tablesData)); } catch (e) {}
-    }
+    let activeMapFilters = { pelanggan: true, infrastruktur: true, coverage: true, teknisi: true, pemasangan: true };
 
     function loadPaymentConfig() {
       try {
@@ -841,48 +727,16 @@
 
     function persistPaymentConfig() {
       try { localStorage.setItem('lmt_sinyalku_paycfg', JSON.stringify(paymentConfig)); } catch (e) {}
-      tablesData.payment_settings = [
-        {
-          id: 'PAYSET-DANA',
-          kanal: 'E-Wallet DANA',
-          nomor_akun: paymentConfig.dana.phone,
-          nama_pemilik: paymentConfig.dana.owner,
-          info_tambahan: `Admin Rp ${paymentConfig.dana.adminFee} • Min Rp ${paymentConfig.dana.minAmount}`,
-          status: paymentConfig.dana.active ? 'Aktif' : 'Nonaktif'
-        },
-        {
-          id: 'PAYSET-MANDIRI',
-          kanal: 'Transfer Bank Mandiri',
-          nomor_akun: paymentConfig.mandiri.accountNumber,
-          nama_pemilik: paymentConfig.mandiri.holderName,
-          info_tambahan: `Kode ${paymentConfig.mandiri.bankCode} • ${paymentConfig.mandiri.branch}${paymentConfig.mandiri.uniqueCode ? ' • Kode Unik ON' : ''}`,
-          status: paymentConfig.mandiri.active ? 'Aktif' : 'Nonaktif'
-        },
-        {
-          id: 'PAYSET-QRIS',
-          kanal: 'QRIS All Payment',
-          nomor_akun: paymentConfig.qris.nmid,
-          nama_pemilik: paymentConfig.qris.merchantName,
-          info_tambahan: 'All E-Wallet & Mobile Banking',
-          status: paymentConfig.qris.active ? 'Aktif' : 'Nonaktif'
-        }
-      ];
-      persistData();
     }
 
     function getTableMeta(tableId) {
       return TABLE_GROUPS.flatMap(g => g.items).find(i => i.id === tableId) || { id: tableId, name: tableId, desc: '' };
     }
 
-    // UTILITIES
     function showToast(message, type = 'success') {
       const container = document.getElementById('toast-container');
       if (!container) return;
-      const colors = {
-        success: 'bg-emerald-500 text-slate-950',
-        error: 'bg-rose-500 text-white',
-        info: 'bg-cyan-500 text-slate-950'
-      };
+      const colors = { success: 'bg-emerald-500 text-slate-950', error: 'bg-rose-500 text-white', info: 'bg-cyan-500 text-slate-950' };
       const el = document.createElement('div');
       el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2 toast-in ${colors[type] || colors.info}`;
       el.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : type === 'info' ? 'info' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
@@ -892,26 +746,16 @@
     }
 
     function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
     function isValidLatLng(lat, lng) {
-      return typeof lat === 'number' && typeof lng === 'number' &&
-        Number.isFinite(lat) && Number.isFinite(lng) &&
-        lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+      return typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
     }
 
     function haversineKm(lat1, lng1, lat2, lng2) {
-      const R = 6371;
-      const toRad = d => (d * Math.PI) / 180;
-      const dLat = toRad(lat2 - lat1);
-      const dLng = toRad(lng2 - lng1);
-      const a = Math.sin(dLat / 2) ** 2 +
-        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      const R = 6371, toRad = d => (d * Math.PI) / 180;
+      const a = Math.sin(toRad(lat2 - lat1) / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
@@ -937,7 +781,6 @@
       if (input) input.type = input.type === 'password' ? 'text' : 'password';
     }
 
-    // AUTHENTICATION (3 PAGES)
     function showAuthPage(page) {
       ['login', 'forgot', 'reset'].forEach(p => {
         const el = document.getElementById(`auth-page-${p}`);
@@ -946,94 +789,106 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    function fillDemoLogin() {
-      const acc = getAuthAccount();
-      document.getElementById('login-email').value = acc.email;
-      document.getElementById('login-password').value = acc.password;
-      showToast('Akun demo LMT-Sinyalku terisi otomatis.', 'info');
-    }
-
-    function handleLogin(e) {
-      e.preventDefault();
-      const email = document.getElementById('login-email').value.trim().toLowerCase();
-      const pass = document.getElementById('login-password').value;
-      const remember = document.getElementById('login-remember').checked;
-      const acc = getAuthAccount();
-
-      if (email === acc.email.toLowerCase() && pass === acc.password) {
-        if (remember) {
-          localStorage.setItem('lmt_sinyalku_session', JSON.stringify({ email: acc.email }));
+    async function resolveUserRole(client, user) {
+      try {
+        const { data, error } = await client
+          .from('profiles')
+          .select('role, status')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (!error && data && data.role) {
+          if (String(data.status || 'Aktif').toLowerCase() === 'nonaktif') {
+            return 'Nonaktif';
+          }
+          return data.role;
         }
-        showAppScreen(acc.email);
-        showToast('Selamat datang di LMT-Sinyalku!');
-      } else {
-        showToast('Email atau password salah. Gunakan tombol "Isi Demo".', 'error');
-      }
+      } catch (e) {}
+      return user.user_metadata?.role || 'Teknisi Lapangan';
     }
 
-    function handleForgotPassword(e) {
+    async function handleLogin(e) {
       e.preventDefault();
-      const email = document.getElementById('forgot-email').value.trim().toLowerCase();
-      pendingResetEmail = email;
-      currentResetCode = String(Math.floor(100000 + Math.random() * 900000));
-      document.getElementById('reset-target-email').textContent = email;
-      document.getElementById('reset-generated-code').textContent = currentResetCode;
-      document.getElementById('reset-code-input').value = '';
-      document.getElementById('reset-new-password').value = '';
-      document.getElementById('reset-confirm-password').value = '';
-      updatePasswordStrength('');
-      showAuthPage('reset');
-      showToast(`Kode verifikasi 6 digit: ${currentResetCode}`, 'info');
+      const client = ensureSupabaseClient();
+      if (!client) {
+        openSupabaseModal();
+        showToast('Atur Supabase Project URL & Anon Key terlebih dahulu.', 'error');
+        return;
+      }
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+
+      const { data, error } = await client.auth.signInWithPassword({ email, password });
+      if (error || !data?.user) {
+        showToast(error?.message || 'Login Supabase gagal.', 'error');
+        return;
+      }
+
+      const role = await resolveUserRole(client, data.user);
+      if (role === 'Nonaktif') {
+        await client.auth.signOut();
+        showToast('Akun Anda sedang dinonaktifkan. Hubungi Admin NOC.', 'error');
+        return;
+      }
+
+      currentUserEmail = data.user.email || email;
+      currentUserRole = role;
+      activeView = /teknisi/i.test(role) ? 'gps_map' : 'overview';
+      showAppScreen(currentUserEmail);
+      await loadSupabaseTables(client);
+      showToast(`Login berhasil sebagai ${currentUserRole}.`);
+    }
+
+    async function handleForgotPassword(e) {
+      e.preventDefault();
+      const client = ensureSupabaseClient();
+      if (!client) {
+        openSupabaseModal();
+        showToast('Atur koneksi Supabase terlebih dahulu.', 'error');
+        return;
+      }
+      const email = document.getElementById('forgot-email').value.trim();
+      const { error } = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.href
+      });
+      if (error) {
+        showToast(error.message || 'Gagal mengirim email reset password.', 'error');
+        return;
+      }
+      showAuthPage('login');
+      showToast('Tautan reset password telah dikirim ke email Anda.', 'info');
+    }
+
+    async function handleResetPassword(e) {
+      e.preventDefault();
+      const client = ensureSupabaseClient();
+      if (!client) return showToast('Koneksi Supabase belum aktif.', 'error');
+      const newPass = document.getElementById('reset-new-password').value;
+      const confirmPass = document.getElementById('reset-confirm-password').value;
+      if (newPass.length < 6) return showToast('Password minimal 6 karakter.', 'error');
+      if (newPass !== confirmPass) return showToast('Konfirmasi password tidak cocok.', 'error');
+
+      const { error } = await client.auth.updateUser({ password: newPass });
+      if (error) return showToast(error.message || 'Gagal memperbarui password.', 'error');
+      showAuthPage('login');
+      showToast('Password baru berhasil disimpan.', 'success');
     }
 
     function updatePasswordStrength(val) {
       const bar = document.getElementById('strength-bar');
       const txt = document.getElementById('strength-text');
       if (!bar || !txt) return;
-      if (!val) {
-        bar.style.width = '0%';
-        txt.textContent = 'Kekuatan password: -';
-        return;
-      }
       let score = 0;
       if (val.length >= 6) score++;
       if (val.length >= 10) score++;
       if (/[A-Z]/.test(val) || /[0-9]/.test(val)) score++;
       if (/[^A-Za-z0-9]/.test(val)) score++;
-
       const widths = ['25%', '50%', '75%', '100%'];
       const colors = ['bg-rose-500', 'bg-amber-500', 'bg-cyan-500', 'bg-emerald-500'];
       const labels = ['Lemah', 'Cukup', 'Kuat', 'Sangat Kuat'];
       const idx = Math.max(0, Math.min(3, score - 1));
-      bar.style.width = widths[idx];
+      bar.style.width = val ? widths[idx] : '0%';
       bar.className = `h-full transition-all duration-300 ${colors[idx]}`;
-      txt.textContent = `Kekuatan password: ${labels[idx]}`;
-    }
-
-    function handleResetPassword(e) {
-      e.preventDefault();
-      const code = document.getElementById('reset-code-input').value.trim();
-      const newPass = document.getElementById('reset-new-password').value;
-      const confirmPass = document.getElementById('reset-confirm-password').value;
-
-      if (code !== currentResetCode) {
-        showToast('Kode verifikasi 6 digit salah!', 'error');
-        return;
-      }
-      if (newPass.length < 6) {
-        showToast('Password baru minimal 6 karakter.', 'error');
-        return;
-      }
-      if (newPass !== confirmPass) {
-        showToast('Konfirmasi password tidak cocok!', 'error');
-        return;
-      }
-      const targetEmail = pendingResetEmail || getAuthAccount().email;
-      saveAuthAccount(targetEmail, newPass);
-      document.getElementById('login-email').value = targetEmail;
-      document.getElementById('login-password').value = '';
-      showAuthPage('login');
-      showToast('Password baru berhasil disimpan! Silakan login.', 'success');
+      txt.textContent = val ? `Kekuatan password: ${labels[idx]}` : 'Kekuatan password: -';
     }
 
     function toggleProfileDropdown(e) {
@@ -1053,33 +908,67 @@
       document.getElementById('logout-modal').classList.add('hidden');
     }
 
-    function confirmLogout() {
-      localStorage.removeItem('lmt_sinyalku_session');
+    async function confirmLogout() {
+      const client = ensureSupabaseClient();
+      if (client) {
+        try { await client.auth.signOut(); } catch (e) {}
+      }
       if (techWatchId !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(techWatchId);
         techWatchId = null;
         techLiveActive = false;
       }
+      currentUserEmail = '';
+      currentUserRole = 'Super Admin';
+      tablesData = JSON.parse(JSON.stringify(INITIAL_DATA));
       closeLogoutModal();
       document.getElementById('app-screen').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
       showAuthPage('login');
-      showToast('Berhasil keluar dari LMT-Sinyalku', 'info');
+      showToast('Berhasil keluar dari sesi Supabase.', 'info');
     }
 
     function showAppScreen(email) {
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-screen').classList.remove('hidden');
       document.getElementById('current-user-email').textContent = email;
+      const role = getCurrentRole();
+      const tech = isTechRole();
+      const sidebarRole = document.querySelector('#sidebar p.text-slate-500');
+      if (sidebarRole) sidebarRole.textContent = role;
       const ddEmail = document.getElementById('dropdown-user-email');
       if (ddEmail) ddEmail.textContent = email;
+      const ddRole = ddEmail ? ddEmail.nextElementSibling : null;
+      if (ddRole) ddRole.textContent = role;
       const shortName = document.getElementById('header-user-short');
-      if (shortName) shortName.textContent = (email || 'admin').split('@')[0];
+      if (shortName) shortName.textContent = (email || 'user').split('@')[0];
+      const sbBtn = document.querySelector('button[onclick="openSupabaseModal()"]');
+      if (sbBtn) sbBtn.classList.toggle('hidden', tech);
+      if (tech && !TECH_ALLOWED_VIEWS.includes(activeView)) activeView = 'gps_map';
       renderSidebar('');
       selectView(activeView);
     }
 
-    // SIDEBAR
+    async function loadSupabaseTables(client) {
+      const tableNames = Object.keys(TABLE_SCHEMAS);
+      const allowedNames = isTechRole()
+        ? tableNames.filter(n => ['customers', 'field_jobs', 'geo_assets'].includes(n))
+        : tableNames;
+
+      await Promise.all(allowedNames.map(async (name) => {
+        try {
+          const { data, error } = await client.from(name).select('*').limit(200);
+          if (!error && Array.isArray(data)) {
+            tablesData[name] = data;
+          }
+        } catch (e) {}
+      }));
+      renderSidebar(document.getElementById('sidebar-search')?.value || '');
+      if (activeView === 'overview') renderOverview();
+      else if (activeView === 'gps_map') refreshAllGpsLayers();
+      else if (TABLE_SCHEMAS[activeView]) renderTableEditor(activeView);
+    }
+
     function toggleMobileSidebar(open) {
       document.getElementById('sidebar').classList.toggle('-translate-x-full', !open);
       document.getElementById('sidebar-backdrop').classList.toggle('hidden', !open);
@@ -1089,25 +978,16 @@
       const nav = document.getElementById('sidebar-nav');
       const q = (filterText || '').toLowerCase().trim();
       let html = '';
-
-      TABLE_GROUPS.forEach(group => {
-        const filtered = group.items.filter(item =>
-          item.name.toLowerCase().includes(q) ||
-          item.id.toLowerCase().includes(q)
-        );
+      getVisibleTableGroups().forEach(group => {
+        const filtered = group.items.filter(item => item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q));
         if (!filtered.length) return;
-
         html += `<div><p class="px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">${group.label}</p><div class="space-y-0.5">`;
         filtered.forEach(item => {
           const isActive = activeView === item.id;
           const isSpecial = ['overview', 'gps_map', 'payment_config'].includes(item.id);
           const count = !isSpecial ? (tablesData[item.id]?.length || 0) : null;
           html += `
-            <button type="button" onclick="selectView('${item.id}')" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs font-medium transition ${
-              isActive
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-500/20'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent'
-            }">
+            <button type="button" onclick="selectView('${item.id}')" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs font-medium transition ${isActive ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-500/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent'}">
               <span class="flex items-center gap-2.5 min-w-0">
                 <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0 ${isActive ? 'text-emerald-500' : 'text-slate-400'}"></i>
                 <span class="min-w-0 flex flex-col">
@@ -1116,126 +996,70 @@
                 </span>
               </span>
               ${count !== null ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-mono shrink-0">${count}</span>` : ''}
-            </button>
-          `;
+            </button>`;
         });
         html += `</div></div>`;
       });
-
       nav.innerHTML = html || `<p class="text-xs text-slate-400 text-center py-6">Tabel tidak ditemukan</p>`;
       if (window.lucide) lucide.createIcons();
     }
 
     function selectView(viewId) {
+      if (isTechRole() && !TECH_ALLOWED_VIEWS.includes(viewId)) {
+        showToast('Akses menu ini khusus Admin/NOC. Dialihkan ke Peta & Navigasi GPS.', 'error');
+        viewId = 'gps_map';
+      }
       activeView = viewId;
       tableSearchQuery = '';
       toggleMobileSidebar(false);
       renderSidebar(document.getElementById('sidebar-search').value);
-
       const meta = getTableMeta(viewId);
       const isSpecial = ['overview', 'gps_map', 'payment_config'].includes(viewId);
       document.getElementById('topbar-title').textContent = meta.name;
-      document.getElementById('topbar-subtitle').textContent = isSpecial
-        ? meta.desc
-        : `${meta.desc} • public.${meta.id}`;
-
+      document.getElementById('topbar-subtitle').textContent = isSpecial ? meta.desc : `${meta.desc} • public.${meta.id}`;
       if (viewId === 'overview') renderOverview();
       else if (viewId === 'gps_map') renderGPSMapView();
       else if (viewId === 'payment_config') renderPaymentConfigView();
       else renderTableEditor(viewId);
-
       if (window.lucide) lucide.createIcons();
     }
 
-    // DASHBOARD OVERVIEW
     function renderOverview() {
       const main = document.getElementById('main-content');
       const activeRouters = (tablesData.routers || []).filter(r => r.status === 'Aktif').length;
       const stats = [
-        { label: 'Total Subscriber', val: tablesData.customers.length, sub: 'Aktif & Isolir', icon: 'users', color: 'emerald' },
+        { label: 'Total Subscriber', val: tablesData.customers.length, sub: 'Data Supabase', icon: 'users', color: 'emerald' },
         { label: 'Router Online', val: activeRouters, sub: 'MikroTik Terhubung', icon: 'router', color: 'cyan' },
         { label: 'Tiket NOC Aktif', val: tablesData.tickets.length, sub: 'Dalam Penanganan', icon: 'life-buoy', color: 'amber' },
-        { label: 'Pendapatan Bulan Ini', val: 'Rp 14,8 Jt', sub: 'DANA, Mandiri & QRIS', icon: 'wallet', color: 'indigo' }
+        { label: 'Transaksi Tercatat', val: tablesData.payments.length, sub: 'Log Pembayaran', icon: 'wallet', color: 'indigo' }
       ];
-
       main.innerHTML = `
         <div class="space-y-6 fade-in">
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             ${stats.map((s, idx) => `
-              <div style="animation-delay:${idx * 65}ms" class="stagger-item hover-lift bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 hover:border-${s.color}-500/40 rounded-2xl p-5 shadow-sm">
+              <div style="animation-delay:${idx * 65}ms" class="stagger-item hover-lift bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
                 <div class="flex items-center justify-between mb-3">
                   <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">${s.label}</span>
-                  <div class="w-9 h-9 rounded-xl bg-${s.color}-500/15 text-${s.color}-500 flex items-center justify-center">
-                    <i data-lucide="${s.icon}" class="w-4 h-4"></i>
-                  </div>
+                  <div class="w-9 h-9 rounded-xl bg-${s.color}-500/15 text-${s.color}-500 flex items-center justify-center"><i data-lucide="${s.icon}" class="w-4 h-4"></i></div>
                 </div>
                 <p class="text-2xl font-extrabold font-mono tracking-tight">${s.val}</p>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">${s.sub}</p>
-              </div>
-            `).join('')}
+              </div>`).join('')}
           </div>
-
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div class="lg:col-span-2 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm hover-lift">
-              <div class="flex items-center justify-between mb-4">
-                <div>
-                  <h3 class="text-sm font-bold">Metrik Trafik &amp; Pendapatan (RX / TX Mbps)</h3>
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">CCR-CORE-BONBOL • sfp-uplink-1</p>
-                </div>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 text-[10px] font-bold">
-                  <span class="relative flex h-2 w-2">
-                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  </span>
-                  Live Signal
-                </span>
-              </div>
+            <div class="lg:col-span-2 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <h3 class="text-sm font-bold mb-3">Metrik Trafik (RX / TX Mbps)</h3>
               <div class="h-64 w-full"><canvas id="trafficChart"></canvas></div>
             </div>
-
-            <div class="bg-gradient-to-br from-emerald-500/15 via-cyan-500/10 to-slate-900/40 dark:bg-[#0F172A] border border-emerald-500/25 rounded-2xl p-5 flex flex-col justify-between gap-4 hover-lift">
+            <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
               <div>
-                <div class="w-11 h-11 rounded-2xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center mb-3 float-logo">
-                  <i data-lucide="wallet-cards" class="w-6 h-6"></i>
-                </div>
-                <h3 class="text-base font-bold">Kanal Pembayaran LMT-Sinyalku</h3>
-                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                  Kelola <strong>E-Wallet DANA</strong>, <strong>Transfer Bank Mandiri</strong>, dan <strong>QRIS All Payment</strong> yang tersinkron langsung ke tabel <code>payment_settings</code>.
-                </p>
+                <h3 class="text-base font-bold">Mode Login Asli Supabase</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Akun demo lokal telah dihapus. Hak akses &amp; data mengikuti sesi Supabase Auth dan RLS.</p>
               </div>
-              <div class="space-y-2">
-                <button type="button" onclick="selectView('payment_config')" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-cyan-400 to-emerald-500 btn-shimmer text-slate-950 text-xs font-bold transition flex items-center justify-center gap-2 hover:scale-[1.01]">
-                  <i data-lucide="settings-2" class="w-4 h-4"></i> Konfigurasi Pembayaran
-                </button>
-                <button type="button" onclick="selectView('gps_map')" class="w-full py-2 rounded-xl border border-cyan-500/40 text-cyan-500 hover:bg-cyan-500/10 text-xs font-semibold transition flex items-center justify-center gap-2">
-                  <i data-lucide="map-pinned" class="w-4 h-4"></i> Buka Peta GPS Bone Bolango
-                </button>
-              </div>
+              <button type="button" onclick="selectView('gps_map')" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">Buka Peta GPS</button>
             </div>
           </div>
-
-          <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-            <div class="flex items-center justify-between mb-3">
-              <h3 class="text-sm font-bold">Akses Cepat 17 Tabel Jaringan</h3>
-              <svg class="w-20 h-4 text-emerald-500/70" viewBox="0 0 80 16" fill="none">
-                <path d="M0 8 Q 10 0, 20 8 T 40 8 T 60 8 T 80 8" stroke="currentColor" stroke-width="2" class="svg-wave-flow" />
-              </svg>
-            </div>
-            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
-              ${TABLE_GROUPS[1].items.map((t, idx) => `
-                <button type="button" onclick="selectView('${t.id}')" style="animation-delay:${Math.min(idx * 25, 350)}ms" class="stagger-item hover-lift p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50 dark:bg-slate-900/60 text-left transition group">
-                  <div class="flex items-center justify-between mb-1.5">
-                    <i data-lucide="${t.icon}" class="w-4 h-4 text-slate-400 group-hover:text-emerald-500 transition"></i>
-                    <span class="text-[10px] font-mono text-slate-400">${(tablesData[t.id] || []).length}</span>
-                  </div>
-                  <p class="text-xs font-semibold truncate leading-tight">${t.name}</p>
-                  <p class="text-[10px] font-mono text-slate-400 dark:text-slate-500 truncate mt-0.5">${t.id}</p>
-                </button>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-      `;
+        </div>`;
       initTrafficChart();
     }
 
@@ -1246,7 +1070,6 @@
       const isDark = document.documentElement.classList.contains('dark');
       const gridColor = isDark ? 'rgba(148,163,184,0.1)' : 'rgba(15,23,42,0.08)';
       const textColor = isDark ? '#94a3b8' : '#475569';
-
       trafficChart = new Chart(ctx, {
         type: 'line',
         data: {
@@ -1256,329 +1079,130 @@
             { label: 'Upload TX (Mbps)', data: [145, 180, 210, 195, 228, 215], borderColor: '#06b6d4', backgroundColor: 'rgba(6,182,212,0.1)', fill: true, tension: 0.38 }
           ]
         },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: textColor, font: { size: 11 } } } },
-          scales: {
-            x: { ticks: { color: textColor }, grid: { color: gridColor } },
-            y: { ticks: { color: textColor }, grid: { color: gridColor } }
-          }
-        }
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor, font: { size: 11 } } } }, scales: { x: { ticks: { color: textColor }, grid: { color: gridColor } }, y: { ticks: { color: textColor }, grid: { color: gridColor } } } }
       });
     }
 
-    // KONFIGURASI PEMBAYARAN (DANA, MANDIRI, QRIS)
     function renderPaymentConfigView() {
       const main = document.getElementById('main-content');
       const { dana, mandiri, qris } = paymentConfig;
-
       main.innerHTML = `
         <div class="space-y-6 fade-in">
           <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
-            <!-- DANA -->
-            <div class="hover-lift bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 hover:border-sky-500/40 rounded-3xl overflow-hidden shadow-sm flex flex-col">
-              <div class="p-5 bg-gradient-to-r from-sky-500 to-blue-600 text-white flex items-center justify-between">
-                <div>
-                  <span class="text-[10px] font-bold uppercase tracking-wider opacity-85">E-Wallet</span>
-                  <h3 class="text-lg font-extrabold">DANA</h3>
-                </div>
-                <label class="inline-flex items-center cursor-pointer">
-                  <input id="cfg-dana-active" type="checkbox" ${dana.active ? 'checked' : ''} class="sr-only peer" />
-                  <div class="w-11 h-6 bg-white/30 rounded-full peer peer-checked:bg-emerald-400 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 relative"></div>
-                </label>
-              </div>
-              <div class="p-5 space-y-3 flex-1">
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Nomor HP DANA</label>
-                  <input id="cfg-dana-phone" type="text" value="${escapeHtml(dana.phone)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Nama Pemilik Akun</label>
-                  <input id="cfg-dana-owner" type="text" value="${escapeHtml(dana.owner)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs" />
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <div>
-                    <label class="block text-[11px] font-semibold text-slate-500 mb-1">Biaya Admin (Rp)</label>
-                    <input id="cfg-dana-fee" type="number" value="${escapeHtml(dana.adminFee)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-semibold text-slate-500 mb-1">Min. Bayar (Rp)</label>
-                    <input id="cfg-dana-min" type="number" value="${escapeHtml(dana.minAmount)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-                  </div>
-                </div>
-              </div>
-              <div class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/50">
-                <button type="button" onclick="copyText(document.getElementById('cfg-dana-phone').value, 'Nomor DANA')" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
-                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Nomor
-                </button>
-                <span class="text-[11px] font-semibold ${dana.active ? 'text-emerald-500' : 'text-slate-400'}">${dana.active ? 'Aktif' : 'Nonaktif'}</span>
+            <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden p-5 space-y-3">
+              <h3 class="text-base font-bold">DANA</h3>
+              <label class="flex items-center gap-2 text-xs"><input id="cfg-dana-active" type="checkbox" ${dana.active ? 'checked' : ''} /> Aktif</label>
+              <input id="cfg-dana-phone" type="text" value="${escapeHtml(dana.phone)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
+              <input id="cfg-dana-owner" type="text" value="${escapeHtml(dana.owner)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs" />
+              <div class="grid grid-cols-2 gap-2">
+                <input id="cfg-dana-fee" type="number" value="${escapeHtml(dana.adminFee)}" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
+                <input id="cfg-dana-min" type="number" value="${escapeHtml(dana.minAmount)}" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
               </div>
             </div>
-
-            <!-- BANK MANDIRI -->
-            <div class="hover-lift bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 hover:border-amber-500/40 rounded-3xl overflow-hidden shadow-sm flex flex-col">
-              <div class="p-5 bg-gradient-to-r from-amber-500 to-yellow-600 text-slate-950 flex items-center justify-between">
-                <div>
-                  <span class="text-[10px] font-bold uppercase tracking-wider opacity-80">Transfer Bank • Kode 008</span>
-                  <h3 class="text-lg font-extrabold">Bank Mandiri</h3>
-                </div>
-                <label class="inline-flex items-center cursor-pointer">
-                  <input id="cfg-mandiri-active" type="checkbox" ${mandiri.active ? 'checked' : ''} class="sr-only peer" />
-                  <div class="w-11 h-6 bg-slate-900/25 rounded-full peer peer-checked:bg-emerald-500 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 relative"></div>
-                </label>
-              </div>
-              <div class="p-5 space-y-3 flex-1">
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Nomor Rekening Mandiri</label>
-                  <input id="cfg-mandiri-acc" type="text" value="${escapeHtml(mandiri.accountNumber)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Atas Nama Rekening</label>
-                  <input id="cfg-mandiri-holder" type="text" value="${escapeHtml(mandiri.holderName)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Cabang</label>
-                  <input id="cfg-mandiri-branch" type="text" value="${escapeHtml(mandiri.branch)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs" />
-                </div>
-                <label class="flex items-center gap-2 text-xs pt-1 cursor-pointer">
-                  <input id="cfg-mandiri-unique" type="checkbox" ${mandiri.uniqueCode ? 'checked' : ''} class="rounded accent-emerald-500" />
-                  <span>Aktifkan Kode Unik Otomatis (3 digit)</span>
-                </label>
-              </div>
-              <div class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/50">
-                <button type="button" onclick="copyText(document.getElementById('cfg-mandiri-acc').value, 'Rekening Mandiri')" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
-                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Rekening
-                </button>
-                <span class="text-[11px] font-semibold ${mandiri.active ? 'text-emerald-500' : 'text-slate-400'}">${mandiri.active ? 'Aktif' : 'Nonaktif'}</span>
-              </div>
+            <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden p-5 space-y-3">
+              <h3 class="text-base font-bold">Bank Mandiri</h3>
+              <label class="flex items-center gap-2 text-xs"><input id="cfg-mandiri-active" type="checkbox" ${mandiri.active ? 'checked' : ''} /> Aktif</label>
+              <input id="cfg-mandiri-acc" type="text" value="${escapeHtml(mandiri.accountNumber)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
+              <input id="cfg-mandiri-holder" type="text" value="${escapeHtml(mandiri.holderName)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs" />
+              <input id="cfg-mandiri-branch" type="text" value="${escapeHtml(mandiri.branch)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs" />
+              <label class="flex items-center gap-2 text-xs"><input id="cfg-mandiri-unique" type="checkbox" ${mandiri.uniqueCode ? 'checked' : ''} /> Kode Unik</label>
             </div>
-
-            <!-- QRIS -->
-            <div class="hover-lift bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 hover:border-emerald-500/40 rounded-3xl overflow-hidden shadow-sm flex flex-col">
-              <div class="p-5 bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 flex items-center justify-between">
-                <div>
-                  <span class="text-[10px] font-bold uppercase tracking-wider opacity-80">Scan Semua E-Wallet &amp; Bank</span>
-                  <h3 class="text-lg font-extrabold">QRIS All Payment</h3>
-                </div>
-                <label class="inline-flex items-center cursor-pointer">
-                  <input id="cfg-qris-active" type="checkbox" ${qris.active ? 'checked' : ''} class="sr-only peer" />
-                  <div class="w-11 h-6 bg-slate-900/25 rounded-full peer peer-checked:bg-slate-950 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 relative"></div>
-                </label>
-              </div>
-              <div class="p-5 space-y-3 flex-1">
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Merchant ID (NMID)</label>
-                  <input id="cfg-qris-nmid" type="text" value="${escapeHtml(qris.nmid)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Nama Merchant</label>
-                  <input id="cfg-qris-name" type="text" value="${escapeHtml(qris.merchantName)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">URL / Upload Gambar Kode QRIS</label>
-                  <div class="flex gap-1.5">
-                    <input id="cfg-qris-img" type="text" value="${escapeHtml(qris.imageUrl)}" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-                    <label class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer shrink-0 flex items-center gap-1">
-                      <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-                      <input type="file" accept="image/*" class="hidden" onchange="handleQRISFileUpload(event)" />
-                    </label>
-                  </div>
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Instruksi Pembayaran</label>
-                  <input id="cfg-qris-note" type="text" value="${escapeHtml(qris.instructions)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs" />
-                </div>
-              </div>
-              <div class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/50">
-                <button type="button" onclick="openQRISModal()" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-semibold hover:bg-emerald-500/25 flex items-center gap-1.5">
-                  <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> Lihat QRIS
-                </button>
-                <span class="text-[11px] font-semibold ${qris.active ? 'text-emerald-500' : 'text-slate-400'}">${qris.active ? 'Aktif' : 'Nonaktif'}</span>
-              </div>
+            <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden p-5 space-y-3">
+              <h3 class="text-base font-bold">QRIS</h3>
+              <label class="flex items-center gap-2 text-xs"><input id="cfg-qris-active" type="checkbox" ${qris.active ? 'checked' : ''} /> Aktif</label>
+              <input id="cfg-qris-nmid" type="text" value="${escapeHtml(qris.nmid)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
+              <input id="cfg-qris-name" type="text" value="${escapeHtml(qris.merchantName)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs" />
+              <input id="cfg-qris-img" type="text" value="${escapeHtml(qris.imageUrl)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
+              <input id="cfg-qris-note" type="text" value="${escapeHtml(qris.instructions)}" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs" />
+              <button type="button" onclick="openQRISModal()" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-xs font-semibold">Lihat QRIS</button>
             </div>
           </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-500 dark:text-slate-400">Perubahan otomatis tersimpan ke <code>localStorage</code> dan disinkronkan ke tabel <strong>Gateway &amp; Kanal Bayar (<code>payment_settings</code>)</strong>.</p>
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="selectView('payment_settings')" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition">Lihat Tabel payment_settings</button>
-              <button type="button" onclick="savePaymentConfigUI()" class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5">
-                <i data-lucide="save" class="w-4 h-4"></i> Simpan Konfigurasi
-              </button>
-            </div>
+          <div class="flex justify-end">
+            <button type="button" onclick="savePaymentConfigUI()" class="px-5 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Simpan Konfigurasi</button>
           </div>
-        </div>
-      `;
-    }
-
-    function handleQRISFileUpload(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const input = document.getElementById('cfg-qris-img');
-        if (input && typeof reader.result === 'string') {
-          input.value = reader.result;
-          showToast('Gambar QRIS dimuat ke pratinjau.');
-        }
-      };
-      reader.readAsDataURL(file);
+        </div>`;
     }
 
     function savePaymentConfigUI() {
-      paymentConfig.dana = {
-        active: document.getElementById('cfg-dana-active').checked,
-        phone: document.getElementById('cfg-dana-phone').value.trim(),
-        owner: document.getElementById('cfg-dana-owner').value.trim(),
-        adminFee: document.getElementById('cfg-dana-fee').value.trim() || '0',
-        minAmount: document.getElementById('cfg-dana-min').value.trim() || '0'
-      };
-      paymentConfig.mandiri = {
-        active: document.getElementById('cfg-mandiri-active').checked,
-        accountNumber: document.getElementById('cfg-mandiri-acc').value.trim(),
-        holderName: document.getElementById('cfg-mandiri-holder').value.trim(),
-        branch: document.getElementById('cfg-mandiri-branch').value.trim(),
-        bankCode: '008',
-        uniqueCode: document.getElementById('cfg-mandiri-unique').checked
-      };
-      paymentConfig.qris = {
-        active: document.getElementById('cfg-qris-active').checked,
-        nmid: document.getElementById('cfg-qris-nmid').value.trim(),
-        merchantName: document.getElementById('cfg-qris-name').value.trim(),
-        imageUrl: document.getElementById('cfg-qris-img').value.trim(),
-        instructions: document.getElementById('cfg-qris-note').value.trim()
+      paymentConfig = {
+        dana: { active: document.getElementById('cfg-dana-active').checked, phone: document.getElementById('cfg-dana-phone').value.trim(), owner: document.getElementById('cfg-dana-owner').value.trim(), adminFee: document.getElementById('cfg-dana-fee').value.trim() || '0', minAmount: document.getElementById('cfg-dana-min').value.trim() || '0' },
+        mandiri: { active: document.getElementById('cfg-mandiri-active').checked, accountNumber: document.getElementById('cfg-mandiri-acc').value.trim(), holderName: document.getElementById('cfg-mandiri-holder').value.trim(), branch: document.getElementById('cfg-mandiri-branch').value.trim(), bankCode: '008', uniqueCode: document.getElementById('cfg-mandiri-unique').checked },
+        qris: { active: document.getElementById('cfg-qris-active').checked, nmid: document.getElementById('cfg-qris-nmid').value.trim(), merchantName: document.getElementById('cfg-qris-name').value.trim(), imageUrl: document.getElementById('cfg-qris-img').value.trim(), instructions: document.getElementById('cfg-qris-note').value.trim() }
       };
       persistPaymentConfig();
-      renderPaymentConfigView();
-      showToast('Konfigurasi DANA, Mandiri & QRIS LMT-Sinyalku berhasil disimpan!');
+      showToast('Konfigurasi pembayaran disimpan.');
     }
 
     function openQRISModal() {
-      const imgUrl = document.getElementById('cfg-qris-img')?.value || paymentConfig.qris.imageUrl;
-      const nmid = document.getElementById('cfg-qris-nmid')?.value || paymentConfig.qris.nmid;
-      const name = document.getElementById('cfg-qris-name')?.value || paymentConfig.qris.merchantName;
-      const note = document.getElementById('cfg-qris-note')?.value || paymentConfig.qris.instructions;
-      document.getElementById('qris-modal-img').src = imgUrl;
-      document.getElementById('qris-modal-nmid').textContent = `NMID: ${nmid}`;
-      document.getElementById('qris-modal-name').textContent = name;
-      document.getElementById('qris-modal-note').textContent = note;
+      document.getElementById('qris-modal-img').src = document.getElementById('cfg-qris-img')?.value || paymentConfig.qris.imageUrl;
+      document.getElementById('qris-modal-nmid').textContent = `NMID: ${document.getElementById('cfg-qris-nmid')?.value || paymentConfig.qris.nmid}`;
+      document.getElementById('qris-modal-name').textContent = document.getElementById('cfg-qris-name')?.value || paymentConfig.qris.merchantName;
+      document.getElementById('qris-modal-note').textContent = document.getElementById('cfg-qris-note')?.value || paymentConfig.qris.instructions;
       document.getElementById('qris-modal').classList.remove('hidden');
-      if (window.lucide) lucide.createIcons();
     }
     function closeQRISModal() { document.getElementById('qris-modal').classList.add('hidden'); }
 
-    // =========================================================
-    // MODUL PETA GPS LENGKAP (6 FITUR + FAULT-TOLERANT LEAFLET)
-    // =========================================================
     function mapFilterBtn(key, label, color) {
       const active = activeMapFilters[key];
       const colors = {
-        emerald: active ? 'bg-emerald-500/20 text-emerald-500 border-emerald-500/40' : 'bg-slate-100 dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800',
-        sky: active ? 'bg-sky-500/20 text-sky-400 border-sky-500/40' : 'bg-slate-100 dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800',
-        indigo: active ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40' : 'bg-slate-100 dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800',
-        amber: active ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-slate-100 dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800',
-        cyan: active ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40' : 'bg-slate-100 dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800'
+        emerald: active ? 'bg-emerald-500/20 text-emerald-500 border-emerald-500/40' : 'bg-slate-900 text-slate-400 border-slate-800',
+        sky: active ? 'bg-sky-500/20 text-sky-400 border-sky-500/40' : 'bg-slate-900 text-slate-400 border-slate-800',
+        indigo: active ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40' : 'bg-slate-900 text-slate-400 border-slate-800',
+        amber: active ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-slate-900 text-slate-400 border-slate-800',
+        cyan: active ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40' : 'bg-slate-900 text-slate-400 border-slate-800'
       };
-      return `<button type="button" onclick="activeMapFilters['${key}']=!activeMapFilters['${key}'];refreshAllGpsLayers();" class="px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${colors[color]}">${label}</button>`;
+      return `<button type="button" onclick="activeMapFilters['${key}']=!activeMapFilters['${key}'];refreshAllGpsLayers();" class="px-3 py-1.5 rounded-xl border text-xs font-semibold ${colors[color]}">${label}</button>`;
     }
 
     function renderGPSMapView() {
       const main = document.getElementById('main-content');
       main.innerHTML = `
         <div class="space-y-4 fade-in">
-          <!-- Filter Layer & Live GPS Teknisi -->
-          <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
+          <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-2">
               ${mapFilterBtn('pelanggan', 'Lokasi Pelanggan', 'sky')}
               ${mapFilterBtn('infrastruktur', 'Infrastruktur & FO', 'indigo')}
               ${mapFilterBtn('coverage', 'Area Jangkauan', 'emerald')}
               ${mapFilterBtn('teknisi', 'GPS Teknisi', 'cyan')}
               ${mapFilterBtn('pemasangan', 'Foto Pemasangan', 'amber')}
             </div>
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <button type="button" id="btn-toggle-tech-gps" onclick="toggleLiveTeknisi(!techLiveActive, 'Teknisi LMT-01')" class="px-3.5 py-2 rounded-xl ${techLiveActive ? 'bg-rose-500 hover:bg-rose-400 text-white' : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'} text-xs font-bold transition flex items-center gap-1.5">
-                <i data-lucide="locate-fixed" class="w-4 h-4"></i>
-                <span>${techLiveActive ? 'Matikan GPS Teknisi' : 'Aktifkan GPS Teknisi'}</span>
-              </button>
-            </div>
+            <button type="button" onclick="toggleLiveTeknisi(!techLiveActive, currentUserEmail || 'Teknisi')" class="px-3.5 py-2 rounded-xl ${techLiveActive ? 'bg-rose-500 text-white' : 'bg-cyan-500 text-slate-950'} text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="locate-fixed" class="w-4 h-4"></i>
+              <span>${techLiveActive ? 'Matikan GPS Teknisi' : 'Aktifkan GPS Teknisi'}</span>
+            </button>
           </div>
-
-          <!-- Peta Leaflet + Fallback CDN -->
-          <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-2 shadow-sm">
-            <div id="gps-map" class="w-full h-[460px] rounded-xl bg-slate-900 flex items-center justify-center relative">
-              <div id="gps-fallback" class="hidden text-center p-6 max-w-md">
-                <i data-lucide="wifi-off" class="w-10 h-10 text-amber-400 mx-auto mb-2"></i>
-                <p class="text-sm font-bold text-slate-100">Leaflet.js CDN Tidak Terjangkau</p>
-                <p class="text-xs text-slate-400 mt-1">Periksa koneksi internet Anda. Data koordinat Bone Bolango / Gorontalo tetap aman di tabel.</p>
-              </div>
-            </div>
+          <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-2">
+            <div id="gps-map" class="w-full h-[460px] rounded-xl bg-slate-900"></div>
           </div>
-
-          <!-- Form Foto & Koordinat Pemasangan -->
-          <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <div>
-                <h3 class="text-sm font-bold flex items-center gap-2">
-                  <i data-lucide="camera" class="w-4 h-4 text-amber-500"></i> Form Foto &amp; Koordinat Pemasangan
-                </h3>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400">Kunci koordinat GPS, unggah foto modem/ODP/OPM, lalu simpan ke <code>field_jobs</code> &amp; peta.</p>
-              </div>
-              <button type="button" onclick="lockInstallGPS()" class="px-3 py-1.5 rounded-xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25 text-xs font-semibold flex items-center gap-1.5">
-                <i data-lucide="crosshair" class="w-3.5 h-3.5"></i> Kunci GPS Otomatis
-              </button>
+          <div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold">Form Foto &amp; Koordinat Pemasangan</h3>
+              <button type="button" onclick="lockInstallGPS()" class="px-3 py-1.5 rounded-xl bg-indigo-500/15 text-indigo-400 text-xs font-semibold">Kunci GPS Otomatis</button>
             </div>
-
             <form onsubmit="handleInstallReportSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-              <input id="inst-nama" type="text" required placeholder="Nama Pelanggan" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs" />
-              <input id="inst-odp" type="text" required placeholder="Kode ODP (mis. ODP-SWW-01)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-              <input id="inst-redaman" type="text" placeholder="Redaman dBm (mis. -18.2)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-              <input id="inst-lat" type="text" required value="-0.5435" placeholder="Lat" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
-              <input id="inst-lng" type="text" required value="123.0625" placeholder="Lng" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono" />
+              <input id="inst-nama" type="text" required placeholder="Nama Pelanggan" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs" />
+              <input id="inst-odp" type="text" required placeholder="Kode ODP" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
+              <input id="inst-redaman" type="text" placeholder="Redaman dBm" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
+              <input id="inst-lat" type="text" required value="-0.5435" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
+              <input id="inst-lng" type="text" required value="123.0625" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-mono" />
               <div class="flex gap-2">
-                <label class="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer flex items-center justify-center gap-1.5">
-                  <i data-lucide="image-plus" class="w-3.5 h-3.5"></i> Foto
-                  <input id="inst-photo" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleInstallPhotoChange(event)" />
-                </label>
-                <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shrink-0">Simpan</button>
+                <label class="flex-1 px-3 py-2 rounded-xl border border-slate-700 text-xs font-semibold cursor-pointer flex items-center justify-center">Foto<input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleInstallPhotoChange(event)" /></label>
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold">Simpan</button>
               </div>
             </form>
             <p id="inst-photo-status" class="text-[11px] text-slate-400 mt-2 font-mono">Foto belum dipilih (opsional).</p>
           </div>
-        </div>
-      `;
+        </div>`;
       setTimeout(initGpsMap, 80);
     }
 
     function initGpsMap() {
       const el = document.getElementById('gps-map');
-      if (!el) return null;
-
-      if (typeof L === 'undefined') {
-        const fb = document.getElementById('gps-fallback');
-        if (fb) fb.classList.remove('hidden');
-        return null;
-      }
-
-      if (gpsMap) {
-        setTimeout(() => gpsMap.invalidateSize(), 150);
-        refreshAllGpsLayers();
-        return gpsMap;
-      }
-
+      if (!el || typeof L === 'undefined') return null;
+      if (gpsMap) { setTimeout(() => gpsMap.invalidateSize(), 150); refreshAllGpsLayers(); return gpsMap; }
       gpsMap = L.map('gps-map').setView([-0.5435, 123.0625], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap'
-      }).addTo(gpsMap);
-
-      gpsLayers = {
-        pelanggan: L.layerGroup().addTo(gpsMap),
-        infrastruktur: L.layerGroup().addTo(gpsMap),
-        coverage: L.layerGroup().addTo(gpsMap),
-        teknisi: L.layerGroup().addTo(gpsMap),
-        pemasangan: L.layerGroup().addTo(gpsMap)
-      };
-
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(gpsMap);
+      gpsLayers = { pelanggan: L.layerGroup().addTo(gpsMap), infrastruktur: L.layerGroup().addTo(gpsMap), coverage: L.layerGroup().addTo(gpsMap), teknisi: L.layerGroup().addTo(gpsMap), pemasangan: L.layerGroup().addTo(gpsMap) };
       refreshAllGpsLayers();
       setTimeout(() => gpsMap.invalidateSize(), 150);
       return gpsMap;
@@ -1586,338 +1210,126 @@
 
     function refreshAllGpsLayers() {
       if (!initGpsMap()) return;
-
-      // 1. Area Jangkauan Internet
-      if (activeMapFilters.coverage) {
-        renderCoverage(tablesData.geo_assets || []);
-      } else {
-        gpsLayers.coverage.clearLayers();
-      }
-
-      // 2. Infrastruktur & Jalur Fiber
+      gpsLayers.coverage.clearLayers();
+      gpsLayers.infrastruktur.clearLayers();
+      gpsLayers.pelanggan.clearLayers();
+      gpsLayers.pemasangan.clearLayers();
+      if (activeMapFilters.coverage) renderCoverage(tablesData.geo_assets || []);
       if (activeMapFilters.infrastruktur) {
         const assets = [
-          ...(tablesData.routers || []).map(r => ({
-            name: r.hostname,
-            asset_type: 'pop',
-            ports: r.pop_lokasi,
-            lat: r.lat,
-            lng: r.lng
-          })),
-          ...(tablesData.geo_assets || []).map(a => ({
-            name: a.kode_aset,
-            asset_type: (a.tipe || 'odp').toLowerCase(),
-            ports: `${a.terpakai || 0}/${a.kapasitas_port || 0}`,
-            lat: a.lat,
-            lng: a.lng
-          }))
+          ...(tablesData.routers || []).map(r => ({ name: r.hostname, asset_type: 'pop', ports: r.pop_lokasi, lat: r.lat, lng: r.lng })),
+          ...(tablesData.geo_assets || []).map(a => ({ name: a.kode_aset, asset_type: (a.tipe || 'odp').toLowerCase(), ports: `${a.terpakai || 0}/${a.kapasitas_port || 0}`, lat: a.lat, lng: a.lng }))
         ];
-        const cables = [
-          {
-            name: 'Backbone FO Suwawa - Kabila - Kota',
-            path_coords: [
-              [-0.5495, 123.1385],
-              [-0.5446, 123.1021],
-              [-0.5425, 123.0652]
-            ]
-          }
-        ];
-        renderInfrastruktur(assets, cables);
-      } else {
-        gpsLayers.infrastruktur.clearLayers();
+        renderInfrastruktur(assets, []);
       }
-
-      // 3. Lokasi Pelanggan + Navigasi Teknisi
-      if (activeMapFilters.pelanggan) {
-        renderPelanggan(tablesData.customers || []);
-      } else {
-        gpsLayers.pelanggan.clearLayers();
-      }
-
-      // 4. Foto & Koordinat Pemasangan
+      if (activeMapFilters.pelanggan) renderPelanggan(tablesData.customers || []);
       if (activeMapFilters.pemasangan) {
-        gpsLayers.pemasangan.clearLayers();
         (tablesData.field_jobs || []).forEach(job => {
           if (!job.install_photo_url && job.status !== 'Selesai') return;
-          tambahLaporanPemasangan({
-            namaPelanggan: job.judul_tugas,
-            odp: job.odp_code || 'ODP',
-            redaman: job.rx_power_dbm || '-',
-            photoDataUrl: job.install_photo_url || '',
-            lat: job.lat,
-            lng: job.lng
-          });
+          tambahLaporanPemasangan({ namaPelanggan: job.judul_tugas, odp: job.odp_code || 'ODP', redaman: job.rx_power_dbm || '-', photoDataUrl: job.install_photo_url || '', lat: job.lat, lng: job.lng });
         });
-      } else {
-        gpsLayers.pemasangan.clearLayers();
       }
-
-      // 5. GPS Teknisi
-      if (!activeMapFilters.teknisi) {
-        gpsLayers.teknisi.clearLayers();
-      } else if (techCurrentCoords) {
-        drawTechMarker(techCurrentCoords.lat, techCurrentCoords.lng, techCurrentCoords.accuracy, 'Teknisi LMT-01');
-      }
+      if (activeMapFilters.teknisi && techCurrentCoords) drawTechMarker(techCurrentCoords.lat, techCurrentCoords.lng, techCurrentCoords.accuracy, currentUserEmail || 'Teknisi');
+      else gpsLayers.teknisi.clearLayers();
     }
 
-    function renderCoverage(odpList = []) {
-      if (!gpsLayers) return;
-      gpsLayers.coverage.clearLayers();
-
+    function renderCoverage(odpList) {
       odpList.forEach(odp => {
-        const lat = Number(odp.lat);
-        const lng = Number(odp.lng);
+        const lat = Number(odp.lat), lng = Number(odp.lng);
         if (!isValidLatLng(lat, lng)) return;
-
-        const isFull = String(odp.status || '').toLowerCase() === 'penuh';
         const radius = Number(odp.coverage_radius_m) || 320;
-        const color = isFull ? '#f59e0b' : '#10b981';
-
-        L.circle([lat, lng], {
-          radius,
-          color,
-          fillColor: color,
-          fillOpacity: 0.14,
-          weight: 1.5
-        })
-          .bindPopup(
-            `<b>Area: ${escapeHtml(odp.kode_aset || 'ODP')}</b><br>` +
-            `Radius: ${radius}m<br>` +
-            `Status: ${isFull ? 'Hampir Penuh' : 'Tercover'}`
-          )
-          .addTo(gpsLayers.coverage);
+        L.circle([lat, lng], { radius, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.14, weight: 1.5 }).bindPopup(`<b>${escapeHtml(odp.kode_aset || 'ODP')}</b>`).addTo(gpsLayers.coverage);
       });
     }
 
-    function renderInfrastruktur(assets = [], cables = []) {
-      if (!gpsLayers) return;
-      gpsLayers.infrastruktur.clearLayers();
-
+    function renderInfrastruktur(assets, cables) {
       assets.forEach(a => {
-        const lat = Number(a.lat);
-        const lng = Number(a.lng);
+        const lat = Number(a.lat), lng = Number(a.lng);
         if (!isValidLatLng(lat, lng)) return;
-
-        const type = String(a.asset_type || 'odp').toLowerCase();
-        L.circleMarker([lat, lng], {
-          radius: type === 'pop' ? 9 : 6,
-          color: '#fff',
-          weight: 2,
-          fillColor: type === 'pop' ? '#6366f1' : '#06b6d4',
-          fillOpacity: 1
-        })
-          .bindPopup(
-            `<b>${escapeHtml(a.name || 'Aset')}</b> (${escapeHtml(type.toUpperCase())})<br>` +
-            `Port/POP: ${escapeHtml(a.ports ?? '-')}`
-          )
-          .addTo(gpsLayers.infrastruktur);
-      });
-
-      cables.forEach(c => {
-        const coords = Array.isArray(c.path_coords) ? c.path_coords : [];
-        const validCoords = coords.filter(p => Array.isArray(p) && isValidLatLng(Number(p[0]), Number(p[1])));
-        if (validCoords.length < 2) return;
-
-        L.polyline(validCoords, { color: '#0ea5e9', weight: 3, dashArray: '6,4' })
-          .bindPopup(`Jalur Fiber: ${escapeHtml(c.name || 'FO')}`)
-          .addTo(gpsLayers.infrastruktur);
+        L.circleMarker([lat, lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#06b6d4', fillOpacity: 1 }).bindPopup(`<b>${escapeHtml(a.name || 'Aset')}</b>`).addTo(gpsLayers.infrastruktur);
       });
     }
 
-    function renderPelanggan(customers = []) {
-      if (!gpsLayers) return;
-      gpsLayers.pelanggan.clearLayers();
-
+    function renderPelanggan(customers) {
       customers.forEach(c => {
-        const lat = Number(c.lat);
-        const lng = Number(c.lng);
+        const lat = Number(c.lat), lng = Number(c.lng);
         if (!isValidLatLng(lat, lng)) return;
-
-        const status = String(c.status || 'aktif').toLowerCase();
         const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
-        const wazeUrl = `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`;
-
-        let distInfo = '';
-        if (techCurrentCoords && isValidLatLng(techCurrentCoords.lat, techCurrentCoords.lng)) {
-          const km = haversineKm(techCurrentCoords.lat, techCurrentCoords.lng, lat, lng);
-          const etaMin = Math.max(1, Math.round((km / 30) * 60));
-          distInfo = `<br><span style="color:#38bdf8">Jarak: ${km.toFixed(2)} km • ETA ~${etaMin} mnt</span>`;
-        }
-
-        L.circleMarker([lat, lng], {
-          radius: 7,
-          color: '#fff',
-          weight: 1.5,
-          fillColor: status === 'aktif' ? '#22c55e' : '#ef4444',
-          fillOpacity: 1
-        })
-          .bindPopup(
-            `<b>${escapeHtml(c.nama || 'Pelanggan')}</b><br>` +
-            `Paket: ${escapeHtml(c.paket || '-')}<br>` +
-            `Status: <b>${escapeHtml(status)}</b>${distInfo}<br>` +
-            `<div style="display:flex;gap:6px;margin-top:6px">` +
-            `<a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" style="padding:4px 8px;background:#0ea5e9;color:#fff;border-radius:6px;text-decoration:none;font-size:11px;font-weight:600">Google Maps</a>` +
-            `<a href="${wazeUrl}" target="_blank" rel="noopener noreferrer" style="padding:4px 8px;background:#6366f1;color:#fff;border-radius:6px;text-decoration:none;font-size:11px;font-weight:600">Waze</a>` +
-            `</div>`
-          )
-          .addTo(gpsLayers.pelanggan);
+        L.circleMarker([lat, lng], { radius: 7, color: '#fff', weight: 1.5, fillColor: '#22c55e', fillOpacity: 1 })
+          .bindPopup(`<b>${escapeHtml(c.nama || 'Pelanggan')}</b><br><a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">Google Maps</a>`).addTo(gpsLayers.pelanggan);
       });
     }
 
     function drawTechMarker(lat, lng, accuracy, namaTeknisi) {
-      if (!gpsLayers || !isValidLatLng(lat, lng)) return;
       gpsLayers.teknisi.clearLayers();
-      const icon = L.divIcon({
-        className: '',
-        html: `<div class="custom-pin" style="width:30px;height:30px;background:#06b6d4">TX</div>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 15]
-      });
-      L.marker([lat, lng], { icon })
-        .bindPopup(
-          `<b>${escapeHtml(namaTeknisi)} (Live)</b><br>` +
-          `Akurasi: ±${Math.round(accuracy || 0)}m<br>` +
-          `<span class="font-mono">${lat.toFixed(6)}, ${lng.toFixed(6)}</span>`
-        )
-        .addTo(gpsLayers.teknisi);
+      const icon = L.divIcon({ className: '', html: `<div class="custom-pin" style="width:30px;height:30px;background:#06b6d4">TX</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+      L.marker([lat, lng], { icon }).bindPopup(`<b>${escapeHtml(namaTeknisi)}</b>`).addTo(gpsLayers.teknisi);
     }
 
-    function toggleLiveTeknisi(aktif, namaTeknisi = 'Teknisi LMT-01') {
+    function toggleLiveTeknisi(aktif, namaTeknisi) {
       if (!aktif) {
-        if (techWatchId !== null && navigator.geolocation) {
-          navigator.geolocation.clearWatch(techWatchId);
-        }
-        techWatchId = null;
-        techLiveActive = false;
+        if (techWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(techWatchId);
+        techWatchId = null; techLiveActive = false;
         if (gpsLayers) gpsLayers.teknisi.clearLayers();
         renderGPSMapView();
-        showToast('GPS Teknisi dimatikan.', 'info');
         return;
       }
-
-      if (!('geolocation' in navigator)) {
-        showToast('Browser tidak mendukung GPS.', 'error');
-        return;
-      }
-
-      if (techWatchId !== null) {
-        navigator.geolocation.clearWatch(techWatchId);
-        techWatchId = null;
-      }
-
+      if (!('geolocation' in navigator)) return showToast('Browser tidak mendukung GPS.', 'error');
       techLiveActive = true;
       renderGPSMapView();
-      showToast('Mengaktifkan Live GPS Teknisi...', 'info');
-
-      techWatchId = navigator.geolocation.watchPosition(
-        pos => {
-          const { latitude, longitude, accuracy } = pos.coords;
-          techCurrentCoords = { lat: latitude, lng: longitude, accuracy };
-          if (gpsMap && gpsLayers && activeMapFilters.teknisi) {
-            drawTechMarker(latitude, longitude, accuracy, namaTeknisi);
-            gpsMap.setView([latitude, longitude], 14);
-            renderPelanggan(tablesData.customers || []);
-          }
-        },
-        err => {
-          showToast(`GPS Teknisi: ${err.message}`, 'error');
-        },
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-      );
+      techWatchId = navigator.geolocation.watchPosition(pos => {
+        techCurrentCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+        if (gpsMap && gpsLayers && activeMapFilters.teknisi) {
+          drawTechMarker(techCurrentCoords.lat, techCurrentCoords.lng, techCurrentCoords.accuracy, namaTeknisi);
+          gpsMap.setView([techCurrentCoords.lat, techCurrentCoords.lng], 14);
+        }
+      }, err => showToast(`GPS: ${err.message}`, 'error'), { enableHighAccuracy: true });
     }
 
     function tambahLaporanPemasangan({ namaPelanggan, odp, redaman, photoDataUrl, lat, lng }) {
-      if (!gpsLayers) return;
-      const numLat = Number(lat);
-      const numLng = Number(lng);
+      const numLat = Number(lat), numLng = Number(lng);
       if (!isValidLatLng(numLat, numLng)) return;
-
-      const safeImg = typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/')
-        ? `<img src="${photoDataUrl}" alt="Foto pemasangan" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-top:6px;">`
-        : '';
-
-      const icon = L.divIcon({
-        className: '',
-        html: `<div class="custom-pin" style="width:28px;height:28px;background:#f59e0b">P</div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14]
-      });
-
-      L.marker([numLat, numLng], { icon })
-        .bindPopup(
-          `<div style="min-width:195px">` +
-          `<b>Pemasangan: ${escapeHtml(namaPelanggan || '-')}</b><br>` +
-          `ODP: ${escapeHtml(odp || '-')} | Redaman: ${escapeHtml(redaman ?? '-')} dBm<br>` +
-          `Koordinat: ${numLat.toFixed(6)}, ${numLng.toFixed(6)}` +
-          `${safeImg}</div>`
-        )
-        .addTo(gpsLayers.pemasangan);
+      const safeImg = typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/') ? `<img src="${photoDataUrl}" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-top:6px;">` : '';
+      const icon = L.divIcon({ className: '', html: `<div class="custom-pin" style="width:28px;height:28px;background:#f59e0b">P</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+      L.marker([numLat, numLng], { icon }).bindPopup(`<b>${escapeHtml(namaPelanggan || '-')}</b><br>ODP: ${escapeHtml(odp)} | ${escapeHtml(redaman)} dBm${safeImg}`).addTo(gpsLayers.pemasangan);
     }
 
     function lockInstallGPS() {
       if (!navigator.geolocation) return showToast('Browser tidak mendukung GPS.', 'error');
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          document.getElementById('inst-lat').value = pos.coords.latitude.toFixed(6);
-          document.getElementById('inst-lng').value = pos.coords.longitude.toFixed(6);
-          showToast('Koordinat pemasangan dikunci dari GPS!');
-        },
-        () => showToast('Gagal mengunci GPS pemasangan.', 'error')
-      );
+      navigator.geolocation.getCurrentPosition(pos => {
+        document.getElementById('inst-lat').value = pos.coords.latitude.toFixed(6);
+        document.getElementById('inst-lng').value = pos.coords.longitude.toFixed(6);
+        showToast('Koordinat GPS dikunci.');
+      }, () => showToast('Gagal mengunci GPS.', 'error'));
     }
 
     function handleInstallPhotoChange(e) {
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          installPhotoDraft = reader.result;
-          const st = document.getElementById('inst-photo-status');
-          if (st) st.textContent = `Foto siap: ${file.name}`;
-        }
-      };
+      reader.onload = () => { if (typeof reader.result === 'string') { installPhotoDraft = reader.result; document.getElementById('inst-photo-status').textContent = `Foto siap: ${file.name}`; } };
       reader.readAsDataURL(file);
     }
 
-    function handleInstallReportSubmit(e) {
+    async function handleInstallReportSubmit(e) {
       e.preventDefault();
       const nama = document.getElementById('inst-nama').value.trim();
       const odp = document.getElementById('inst-odp').value.trim();
       const redaman = document.getElementById('inst-redaman').value.trim() || '-18.0';
       const lat = document.getElementById('inst-lat').value.trim();
       const lng = document.getElementById('inst-lng').value.trim();
-
-      if (!isValidLatLng(Number(lat), Number(lng))) {
-        showToast('Koordinat lat/lng tidak valid.', 'error');
-        return;
+      if (!isValidLatLng(Number(lat), Number(lng))) return showToast('Koordinat tidak valid.', 'error');
+      const newJob = { id: 'DSP-' + Math.floor(100 + Math.random() * 900), judul_tugas: `Pasang: ${nama}`, teknisi: currentUserEmail || 'Teknisi', lokasi: 'Bone Bolango', prioritas: 'Normal', status: 'Selesai', lat, lng, odp_code: odp, rx_power_dbm: redaman, install_photo_url: installPhotoDraft };
+      const client = ensureSupabaseClient();
+      if (client) {
+        const { error } = await client.from('field_jobs').insert(newJob);
+        if (error) return showToast(error.message || 'Gagal menyimpan ke Supabase.', 'error');
       }
-
-      const newJob = {
-        id: 'DSP-' + Math.floor(100 + Math.random() * 900),
-        judul_tugas: `Pasang: ${nama}`,
-        teknisi: 'Teknisi LMT-01',
-        lokasi: 'Bone Bolango',
-        prioritas: 'Normal',
-        status: 'Selesai',
-        lat,
-        lng,
-        odp_code: odp,
-        rx_power_dbm: redaman,
-        install_photo_url: installPhotoDraft
-      };
-
       tablesData.field_jobs.unshift(newJob);
-      persistData();
-      renderSidebar(document.getElementById('sidebar-search').value);
       installPhotoDraft = '';
       e.target.reset();
-      document.getElementById('inst-lat').value = lat;
-      document.getElementById('inst-lng').value = lng;
-      const st = document.getElementById('inst-photo-status');
-      if (st) st.textContent = 'Foto belum dipilih (opsional).';
       refreshAllGpsLayers();
-      showToast('Laporan pemasangan tersimpan ke Field Dispatch & Peta GPS!');
+      showToast('Laporan pemasangan tersimpan.');
     }
 
     // TABLE EDITOR CRUD (17 TABEL)
@@ -1948,12 +1360,13 @@
                   class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
               <div class="flex items-center gap-2 shrink-0">
+                ${!(isTechRole() && TECH_READONLY_TABLES.includes(tableName)) ? `
                 <button type="button" onclick="exportCSV('${tableName}')" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5">
                   <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor CSV
                 </button>
                 <button type="button" onclick="openRowModal('${tableName}', null)" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center gap-1.5">
                   <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Baris
-                </button>
+                </button>` : `<span class="px-3 py-1.5 rounded-xl bg-cyan-500/10 text-cyan-500 border border-cyan-500/20 text-[11px] font-semibold">Mode Baca Saja (Teknisi)</span>`}
               </div>
             </div>
 
@@ -1972,8 +1385,9 @@
                       <td class="px-4 py-3 whitespace-nowrap text-right">
                         <div class="inline-flex items-center gap-1">
                           ${hasGPS && row.lat && row.lng ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(row.lat)},${encodeURIComponent(row.lng)}" target="_blank" rel="noopener noreferrer" title="Buka Maps" class="p-1.5 rounded-lg text-cyan-400 hover:bg-cyan-500/15 transition"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i></a>` : ''}
+                          ${!(isTechRole() && TECH_READONLY_TABLES.includes(tableName)) ? `
                           <button type="button" onclick="openRowModal('${tableName}', ${idx})" title="Edit" class="p-1.5 rounded-lg text-emerald-500 hover:bg-emerald-500/15 transition"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                          <button type="button" onclick="askDeleteRow('${tableName}', ${idx})" title="Hapus" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                          <button type="button" onclick="askDeleteRow('${tableName}', ${idx})" title="Hapus" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : '' }
                         </div>
                       </td>
                     </tr>
@@ -1993,6 +1407,10 @@
     }
 
     function openRowModal(tableName, rowIdx) {
+      if (isTechRole() && TECH_READONLY_TABLES.includes(tableName)) {
+        showToast('Teknisi hanya dapat melihat lokasi pelanggan (read-only).', 'error');
+        return;
+      }
       editingRowIndex = rowIdx;
       const meta = getTableMeta(tableName);
       const cols = TABLE_SCHEMAS[tableName] || [];
@@ -2029,34 +1447,59 @@
 
     function saveRowModal(e) {
       e.preventDefault();
+      if (isTechRole() && TECH_READONLY_TABLES.includes(activeView)) {
+        showToast('Akses ubah data pelanggan ditolak untuk Teknisi.', 'error');
+        return;
+      }
       const cols = TABLE_SCHEMAS[activeView] || [];
       const newObj = {};
       cols.forEach(c => { newObj[c] = document.getElementById(`field-input-${c}`)?.value.trim() || ''; });
+      const client = ensureSupabaseClient();
+      if (!newObj.id) newObj.id = 'NEW-' + Math.floor(100 + Math.random() * 900);
+      if (client) {
+        const { error } = editingRowIndex !== null
+          ? await client.from(activeView).update(newObj).eq('id', newObj.id)
+          : await client.from(activeView).insert(newObj);
+        if (error) {
+          showToast(error.message || 'Gagal menyimpan ke Supabase.', 'error');
+          return;
+        }
+      }
       if (editingRowIndex !== null) {
         tablesData[activeView][editingRowIndex] = newObj;
         showToast('Baris berhasil diperbarui.');
       } else {
-        if (!newObj.id) newObj.id = 'NEW-' + Math.floor(100 + Math.random() * 900);
         tablesData[activeView].unshift(newObj);
         showToast('Baris baru berhasil ditambahkan.');
       }
-      persistData();
       closeRowModal();
       renderSidebar(document.getElementById('sidebar-search').value);
       renderTableEditor(activeView);
     }
 
     function askDeleteRow(tableName, rowIdx) {
+      if (isTechRole() && TECH_READONLY_TABLES.includes(tableName)) {
+        showToast('Akses hapus data pelanggan ditolak untuk Teknisi.', 'error');
+        return;
+      }
       pendingDelete = { tableName, rowIdx };
       document.getElementById('delete-modal-desc').textContent = `Hapus data ${tablesData[tableName][rowIdx]?.id || ''} dari tabel ${getTableMeta(tableName).name}?`;
       document.getElementById('delete-modal').classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
     }
     function closeDeleteModal() { pendingDelete = null; document.getElementById('delete-modal').classList.add('hidden'); }
-    function confirmDeleteRow() {
+    async function confirmDeleteRow() {
       if (!pendingDelete) return;
+      const row = tablesData[pendingDelete.tableName][pendingDelete.rowIdx];
+      const client = ensureSupabaseClient();
+      if (client && row?.id) {
+        const { error } = await client.from(pendingDelete.tableName).delete().eq('id', row.id);
+        if (error) {
+          showToast(error.message || 'Gagal menghapus di Supabase.', 'error');
+          return;
+        }
+      }
       tablesData[pendingDelete.tableName].splice(pendingDelete.rowIdx, 1);
-      persistData();
       renderSidebar(document.getElementById('sidebar-search').value);
       renderTableEditor(pendingDelete.tableName);
       closeDeleteModal();
@@ -2101,22 +1544,41 @@
       }
     });
 
-    window.addEventListener('DOMContentLoaded', () => {
-      initAuth();
+    window.addEventListener('DOMContentLoaded', async () => {
       if (localStorage.getItem('lmt_sinyalku_theme') === 'light') {
         document.documentElement.classList.remove('dark');
       }
-      const session = localStorage.getItem('lmt_sinyalku_session');
-      if (session) {
-        try {
-          const parsed = JSON.parse(session);
-          showAppScreen(parsed.email || 'admin@lmtsinyalku.id');
-        } catch {
-          showAuthPage('login');
-        }
+      const client = ensureSupabaseClient();
+      if (!client) {
+        showAuthPage('login');
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      const { data } = await client.auth.getSession();
+      if (data?.session?.user) {
+        const user = data.session.user;
+        currentUserEmail = user.email || '';
+        currentUserRole = await resolveUserRole(client, user);
+        activeView = /teknisi/i.test(currentUserRole) ? 'gps_map' : 'overview';
+        showAppScreen(currentUserEmail);
+        await loadSupabaseTables(client);
       } else {
         showAuthPage('login');
       }
+
+      client.auth.onAuthStateChange(async (event, session) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          document.getElementById('app-screen').classList.add('hidden');
+          document.getElementById('auth-screen').classList.remove('hidden');
+          showAuthPage('reset');
+        } else if (!session?.user) {
+          document.getElementById('app-screen').classList.add('hidden');
+          document.getElementById('auth-screen').classList.remove('hidden');
+          showAuthPage('login');
+        }
+      });
+
       if (window.lucide) lucide.createIcons();
     });
   </script>
